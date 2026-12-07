@@ -24,18 +24,25 @@
 
 :root {
   /* 浅色下玻璃只比底下亮一点点：比背景还白就成了一颗白色塑料按钮，边缘那道高光也被白底吞掉 */
-  --lg-fill: rgb(255 255 255 / calc(0.16 + 0.44 * var(--xin-glass-tint)));
-  --lg-fill-hover: rgb(255 255 255 / calc(0.3 + 0.42 * var(--xin-glass-tint)));
-  /* 一圈均匀的发丝轮廓：只交代形状、不负责「亮」。浅色下玻璃的边界主要靠它，而不是白边 */
-  --lg-edge-ink: rgb(var(--xin-ink-rgb) / 0.08);
+  --lg-fill: rgb(255 255 255 / calc(0.14 + 0.44 * var(--xin-glass-tint)));
+  --lg-fill-hover: rgb(255 255 255 / calc(0.26 + 0.42 * var(--xin-glass-tint)));
+  /* 一圈均匀的发丝轮廓：只交代形状、不负责「亮」。浅色下玻璃的边界主要靠它，而不是白边。
+     画在元素外圈（见 .liquid-glass 的 box-shadow）：以前是 inset，和贴着外沿的高光丝落在同一圈像素上，把高光压暗了 */
+  --lg-edge-ink: rgb(var(--xin-ink-rgb) / 0.095);
+  /* 里圈轮廓：浅色下不要——最外一圈已经有高光丝，再叠一道就是两层边（深色见 .dark） */
+  --lg-edge-inner: transparent;
   /* 内容层（.liquid-rim）没有高光贴图，靠一条 135° 渐变描边借光：左上亮、右下回一点光 */
-  --lg-edge-light: rgb(255 255 255 / 0.85);
-  --lg-edge-soft: rgb(255 255 255 / 0.3);
+  --lg-edge-light: rgb(255 255 255 / 0.88);
+  --lg-edge-soft: rgb(255 255 255 / 0.34);
   /* 投影又散又浅：Tahoe 被诟病最多的就是按钮底下那团又黑又硬的影子；
      浅色下影子再拖长一点，玻璃就成了浮雕按钮 */
   --lg-shadow:
     0 1px 2px rgb(var(--xin-shadow-rgb) / 0.05),
-    0 6px 20px -10px rgb(var(--xin-shadow-rgb) / 0.14);
+    0 8px 22px -10px rgb(var(--xin-shadow-rgb) / 0.13);
+  /* 弹出层离底面比控件远，影子更大更散；单独一个令牌，控件的投影调了不会连带菜单、弹窗 */
+  --lg-popup-shadow:
+    0 2px 6px rgb(var(--xin-shadow-rgb) / 0.07),
+    0 22px 52px -14px rgb(var(--xin-shadow-rgb) / 0.22);
 
   /* 选中态的玻璃水滴：一颗带淡樱色的亮玻璃（参考图里「连接」「全部」的那种粉胶囊），
      不发粉光——投影仍是中性的，樱色只在水滴本身和上面的文字 */
@@ -47,8 +54,8 @@
     inset 0 0 0 1px rgb(var(--xin-accent-rgb) / 0.08),
     0 1px 2px rgb(var(--xin-shadow-rgb) / 0.06),
     0 4px 12px -4px rgb(var(--xin-shadow-rgb) / 0.12);
-  /* 中性的一颗：会话标签这种不需要品牌色强调的选中态。
-     它待在会横向滚动的标签条里（滚动容器会把溢出的投影切成直角），所以投影收得很紧 */
+  /* 中性的一颗：不需要品牌色强调的选中态（快速连接加号展开时）。
+     会话标签以前也用它，并进顶栏和「连接」同属一层导航后改成了樱色水滴（见 session-tabs.css） */
   --lg-droplet-clear: linear-gradient(180deg, rgb(255 255 255 / 0.92) 0%, rgb(255 255 255 / 0.74) 100%);
   --lg-droplet-clear-shadow:
     inset 0 1px 0 rgb(255 255 255),
@@ -58,22 +65,28 @@
   /* 水滴在两个位置间滑动时略微冲过头再回弹，这是「液态」手感的来源 */
   --lg-spring: cubic-bezier(0.34, 1.32, 0.52, 1);
 
-  /* 高光线与指针柔光画在同一层（::after），这层的 opacity 就是高光线强度，
+  /* 高光线与指针柔光画在同一层（::after，加色混合），这层的 opacity 就是高光强度，
      柔光的实际亮度 = glow-strength × specular-strength */
-  --lg-specular-strength: 0.9;
-  --lg-glow-strength: 0.3;
+  --lg-specular-strength: 0.94;
+  --lg-glow-strength: 0.28;
   --lg-glow-radius: 90px;
 }
 
 .dark {
   --lg-fill: color-mix(in srgb, rgb(255 255 255 / 0.05), rgb(40 40 44 / 0.66) calc(var(--xin-glass-tint) * 100%));
   --lg-fill-hover: color-mix(in srgb, rgb(255 255 255 / 0.09), rgb(52 52 58 / 0.72) calc(var(--xin-glass-tint) * 100%));
-  --lg-edge-ink: rgb(255 255 255 / 0.07);
-  --lg-edge-light: rgb(255 255 255 / 0.2);
-  --lg-edge-soft: rgb(255 255 255 / 0.06);
+  /* 深色下外圈轮廓换成黑的：白色轮廓在暗底上就是文件头说的那圈银框。
+     玻璃压在纯黑终端上时黑边看不见，里圈留一道 0.055 的白线兜底，淡到描不出框 */
+  --lg-edge-ink: rgb(0 0 0 / 0.36);
+  --lg-edge-inner: rgb(255 255 255 / 0.055);
+  --lg-edge-light: rgb(255 255 255 / 0.24);
+  --lg-edge-soft: rgb(255 255 255 / 0.08);
   --lg-shadow:
-    0 1px 2px rgb(0 0 0 / 0.3),
-    0 10px 30px -10px rgb(0 0 0 / 0.55);
+    0 1px 3px rgb(0 0 0 / 0.34),
+    0 12px 30px -10px rgb(0 0 0 / 0.58);
+  --lg-popup-shadow:
+    0 2px 8px rgb(0 0 0 / 0.42),
+    0 28px 60px -14px rgb(0 0 0 / 0.72);
 
   --lg-droplet-rose: linear-gradient(180deg, rgb(236 122 164 / 0.34) 0%, rgb(236 122 164 / 0.22) 100%);
   /* 深色下水滴是半透的樱色，壁纸的亮纹会从字背后穿过去；浅粉字叠在粉水滴上读不出来，换成实白 */
@@ -87,10 +100,10 @@
     inset 0 1px 0 rgb(255 255 255 / 0.1),
     0 1px 3px rgb(0 0 0 / 0.4);
 
-  /* 暗底上白光最扎眼，高光线压到四成：圆角弧段还亮得出来，直边就只剩一点影子；
-     柔光相应提一点，乘出来和浅色差不多醒目 */
-  --lg-specular-strength: 0.4;
-  --lg-glow-strength: 0.4;
+  /* 暗底上白光最扎眼，高光要比浅色压得多。以前高光是三次方收光、直边还剩不少，只能压到 0.4；
+     现在四次方，直边本来就暗，给到 0.52 朝光的圆角弧段才亮得出来。柔光相应提一点，乘出来和浅色差不多醒目 */
+  --lg-specular-strength: 0.52;
+  --lg-glow-strength: 0.32;
 }
 
 /* 注册成数值属性才能过渡：悬停时柔光淡入淡出，而不是啪一下亮 */
@@ -106,12 +119,14 @@
   position: relative;
   isolation: isolate;
   background: var(--lg-fill);
-  /* 亮的部分全交给 ::after 的高光线，这里只留一圈淡轮廓和投影——再叠任何白色内高光，边缘又会发白 */
+  /* 轮廓分两圈：外圈 --lg-edge-ink 画在元素外面，不和贴着外沿的高光丝抢同一圈像素；里圈 --lg-edge-inner 只有深色才有。
+     亮的部分全交给 ::after 的高光线——再叠任何白色内高光，边缘又会发白 */
   box-shadow:
-    inset 0 0 0 1px var(--lg-edge-ink),
+    inset 0 0 0 1px var(--lg-edge-inner),
+    0 0 0 1px var(--lg-edge-ink),
     var(--lg-shadow);
-  backdrop-filter: blur(10px) saturate(1.5);
-  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.45);
+  -webkit-backdrop-filter: blur(10px) saturate(1.45);
   /* 接在折射滤镜后面的调色（见下面的常规档）。自定义属性会往下继承，
      每块玻璃先重置成不调：常规档的栏里再放一块别的玻璃，不会跟着被压一遍 */
   --lg-tone: saturate(1);
@@ -124,25 +139,28 @@
 
 /* —— 三档材质（Apple 的分法）——
    档位只管「底色 + 背后的画面怎么处理」，边缘的薄透镜和高光线三档一样（折射参数见 v-liquid-glass 的 GLASS_* 预设）：
-   - 透明 .liquid-glass--clear：浮在壁纸上的控件（首页工具栏、顶栏的两颗胶囊）。不铺底色、不模糊，中心直接看穿；
-   - 常规 .liquid-glass--regular：上面要放字的条和栏（会话标签条、状态栏、终端按钮组）。轻模糊，再把背后的亮度压进一段区间；
+   - 透明 .liquid-glass--clear：浮在壁纸上的控件（首页工具栏、顶栏的会话胶囊和右侧工具胶囊）。不铺底色、不模糊，中心直接看穿；
+   - 常规 .liquid-glass--regular：上面要放字的条和栏（状态栏、终端按钮组）。轻模糊，再把背后的亮度压进一段区间；
    - 厚：菜单、弹层、Toast、提示、对话框（全局类，见文末「弹出层」）。要读成段的字，模糊更重，区间更窄、更贴近底色那头。
    旧玻璃靠一层白雾保可读。雾只会往白里推：深色下压不住亮壁纸，白字看不清；
    浅色下要压住暗壁纸就得把雾加厚，整条栏又成了一块白板，边缘的折射也被盖住。 */
 
-/* 透明：参考鸿蒙 AppleUI 组件，形状只靠边缘一圈薄透镜和高光线交代。悬停补一层很淡的亮面，提示这里能点 */
+/* 透明：参考鸿蒙 AppleUI 组件，形状只靠边缘一圈薄透镜和高光线交代。悬停补一层很淡的亮面，提示这里能点。
+   不支持折射的内核（macOS / Linux 的 WebKit）退回模糊玻璃，模糊只给 4px：透明档本来就该看穿，沿用 10px 就成了一片磨砂 */
 :where(.liquid-glass--clear) {
   --lg-fill: transparent;
   --lg-fill-hover: rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(4px) saturate(1.45) var(--lg-tone);
+  -webkit-backdrop-filter: blur(4px) saturate(1.45) var(--lg-tone);
 }
 
 /* 常规：背后的亮度压进 [lo, hi]。浅色压到偏亮的一段，暗壁纸上深色字也看得清；
    深色压到偏暗的一段，亮壁纸透上来也压得住白字。颜色照样透上来（饱和度还在滤镜里拉高过），只是不刺眼。
    底色只留一层很薄的亮面交代「这里有块玻璃」。设置里的玻璃强度滑块推向「着色」时，区间收窄、底色加厚 */
 :root {
-  --lg-regular-lo: calc(0.4 + 0.22 * var(--xin-glass-tint));
+  --lg-regular-lo: calc(0.42 + 0.22 * var(--xin-glass-tint));
   --lg-regular-hi: 0.98;
-  --lg-regular-fill: rgb(255 255 255 / calc(0.06 + 0.3 * var(--xin-glass-tint)));
+  --lg-regular-fill: rgb(255 255 255 / calc(0.1 + 0.3 * var(--xin-glass-tint)));
 }
 
 .dark {
@@ -194,8 +212,8 @@
   --lg-fill: var(--lg-regular-fill);
   --lg-tone-lo: var(--lg-regular-lo);
   --lg-tone-hi: var(--lg-regular-hi);
-  backdrop-filter: blur(12px) saturate(1.5) var(--lg-tone);
-  -webkit-backdrop-filter: blur(12px) saturate(1.5) var(--lg-tone);
+  backdrop-filter: blur(14px) saturate(1.5) var(--lg-tone);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5) var(--lg-tone);
 }
 
 /* 按住时浮起的放大镜（useLiquidLens 驱动、挂 v-liquid-glass 的 magnify；目前只有 LiquidLensTabs 用）。
@@ -203,7 +221,7 @@
    参考图里透镜比周围略白一点：铺一层很薄的亮面，高光线也比静止的玻璃亮。平时藏着不画，不占渲染 */
 .liquid-lens {
   --lg-fill: rgb(255 255 255 / 0.07);
-  --lg-specular-strength: 0.85;
+  --lg-specular-strength: 0.88;
   position: absolute;
   top: 0;
   left: 0;
@@ -222,10 +240,12 @@
 /* 高光线 + 指针柔光。高光线是 v-liquid-glass 按尺寸生成的图（贴着外沿、朝光源的圆角弧段最亮）；
    柔光圆心跟着鼠标（trackLiquidGlassPointer 写 --lg-pointer-x/y），悬停才亮。
    z-index -1 让它落在玻璃自己的底色之上、文字图标之下——.liquid-glass 自带 isolation，-1 出不了这块玻璃。
-   没挂指令的玻璃没有 --lg-specular，这层就只剩柔光。 */
+   没挂指令的玻璃没有 --lg-specular，这层就只剩柔光。实底的 .solid-sheet 不画：底下是整块代码 / 日志画布，光刷在字上。
+   plus-lighter：普通叠加是半透明白盖上去，墨玻璃、深色樱玻璃的底色会被冲成灰白；加色是把光加在底色上，颜色还在。
+   因为有 isolation，它只和玻璃自己的底色相加——透明档底色是 transparent，看起来和普通叠加一样 */
 .liquid-glass::after,
 .liquid-menu::after,
-.liquid-sheet::after {
+.liquid-sheet:not(.solid-sheet)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -238,6 +258,7 @@
       transparent 72%
     ),
     var(--lg-specular, none) 0 0 / 100% 100% no-repeat;
+  mix-blend-mode: plus-lighter;
   opacity: var(--lg-specular-strength);
   pointer-events: none;
 }
@@ -306,9 +327,9 @@
 :where(.liquid-glass--ink) {
   --lg-fill: linear-gradient(180deg, rgb(60 60 64 / 0.9) 0%, rgb(29 29 31 / 0.94) 100%);
   --lg-fill-hover: linear-gradient(180deg, rgb(74 74 80 / 0.92) 0%, rgb(38 38 42 / 0.95) 100%);
-  --lg-edge-ink: rgb(0 0 0 / 0.2);
+  --lg-edge-ink: rgb(0 0 0 / 0.18);
   /* 白色高光压在墨色上反差大，收一半才是「亮面」而不是「白边」 */
-  --lg-specular-strength: 0.5;
+  --lg-specular-strength: 0.52;
   color: var(--xin-on-ink);
 }
 
@@ -342,11 +363,11 @@
 :root {
   /* 和常规档一样压亮度，区间更窄、贴着白那头：背后是暗终端还是亮卡片，透上来都只剩一层浅浅的颜色。
      读字交给压缩，底色就不用再靠厚白雾撑——以前通透档要铺七成白，透出来的又是被遮罩压灰的背景，
-     弹窗看着灰蒙蒙；现在背景先被提亮，白只留三成多 */
+     弹窗看着灰蒙蒙；现在背景先被提亮，白只留三成上下 */
   --lg-thick-lo: calc(0.74 + 0.12 * var(--xin-glass-tint));
   --lg-thick-hi: 0.99;
-  --lg-fill-popover: rgb(255 255 255 / calc(0.34 + 0.44 * var(--xin-glass-tint)));
-  --lg-fill-sheet: rgb(250 250 252 / calc(0.3 + 0.56 * var(--xin-glass-tint)));
+  --lg-fill-popover: rgb(255 255 255 / calc(0.32 + 0.44 * var(--xin-glass-tint)));
+  --lg-fill-sheet: rgb(250 250 253 / calc(0.28 + 0.54 * var(--xin-glass-tint)));
   /* 浅色遮罩只压一点：0.18 的深灰会把近白的界面整片压成中灰，弹窗透出去看到的也是这片灰。
      和背景拉开层次主要靠遮罩的 3px 模糊和弹窗的投影（见 modal-forms.css） */
   --lg-scrim: rgb(var(--xin-shadow-rgb) / 0.08);
@@ -376,15 +397,15 @@
   --lg-tone-hi: var(--lg-thick-hi);
   isolation: isolate;
   box-shadow:
-    inset 0 0 0 1px var(--lg-edge-ink),
-    0 1px 2px rgb(var(--xin-shadow-rgb) / 0.06),
-    0 20px 50px -16px rgb(var(--xin-shadow-rgb) / 0.26);
-  backdrop-filter: blur(26px) saturate(1.5) var(--lg-tone);
-  -webkit-backdrop-filter: blur(26px) saturate(1.5) var(--lg-tone);
+    inset 0 0 0 1px var(--lg-edge-inner),
+    0 0 0 1px var(--lg-edge-ink),
+    var(--lg-popup-shadow);
+  backdrop-filter: blur(26px) saturate(1.45) var(--lg-tone);
+  -webkit-backdrop-filter: blur(26px) saturate(1.45) var(--lg-tone);
 }
 
 .liquid-menu {
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--lg-fill-popover);
 }
 
@@ -406,7 +427,8 @@
   background: var(--lg-fill-popover);
   box-shadow:
     inset 0 1px 0 var(--lg-edge-light),
-    inset 0 0 0 1px var(--lg-edge-ink),
+    inset 0 0 0 1px var(--lg-edge-inner),
+    0 0 0 1px var(--lg-edge-ink),
     0 8px 20px -8px rgb(var(--xin-shadow-rgb) / 0.3);
 }
 

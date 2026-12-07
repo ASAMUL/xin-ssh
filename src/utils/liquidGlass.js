@@ -40,15 +40,24 @@ function getRefractionProfile() {
   return refractionProfile;
 }
 
+// 同 GLSL 的 smoothstep：两端斜率为 0，高光丝往里收的时候不会在某个像素上突然断掉
+function smoothstep(edge0, edge1, x) {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 // 薄透镜截面（鸿蒙 AppleUI 组件的做法）：位移 = 1 - √(1 - x²)，x 从斜面内沿 0 走到外沿 1。
 // 弯折几乎全挤在最外一两个像素，斜面以内完全不动——中心看穿、只有一圈「厚边」；
-// 上面那条斯涅尔曲线又宽又缓，胶囊几乎整颗都在轻轻晃，看着像隔了层水而不是一块玻璃
+// 上面那条斯涅尔曲线又宽又缓，胶囊几乎整颗都在轻轻晃，看着像隔了层水而不是一块玻璃。
+// depth 夹进 [0, bezel]：越界时根号里会出负数，整张位移图跟着变 NaN
 function lensMagnitude(depth, bezel) {
-  const x = 1 - depth / bezel;
+  const x = 1 - Math.min(1, Math.max(0, depth / bezel));
   return 1 - Math.sqrt(1 - x * x);
 }
 
-// 圆角矩形的 SDF：返回离边缘的内侧距离和指向外侧的法线
+// 圆角矩形的 SDF：返回离边缘的内侧距离和指向外侧的法线。
+// 圆角必须和 CSS border-radius 一样是正圆弧：12-02 那版混进过超椭圆，菜单、弹窗四角的高光丝
+// 落在 border-radius 裁切区外 1.5px，被整段切掉
 function roundedRectEdge(px, py, halfWidth, halfHeight, radius) {
   const qx = Math.abs(px) - (halfWidth - radius);
   const qy = Math.abs(py) - (halfHeight - radius);
@@ -70,22 +79,33 @@ function roundedRectEdge(px, py, halfWidth, halfHeight, radius) {
   return { depth, nx: nx * (Math.sign(px) || 1), ny: ny * (Math.sign(py) || 1) };
 }
 
-// 高光的光源：主光从正左上 45° 打下来，右下是穿过玻璃的回光。
+// 高光的光源：主光从左上打下来（比 45° 略陡，顶边比左边亮一点），右下是穿过玻璃的回光。
 // 早先是一整圈宽光带（宽度按斜面比例、回光给到主光的一半），深色下看着像描了一圈银灰色的边框，
-// 浅色下又把整块玻璃刷白——都不像玻璃。真实的 Liquid Glass 只在朝光的圆角弧段亮一道细线，直边上几乎没有。
-const KEY_LIGHT = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
-const BACK_LIGHT_WEIGHT = 0.3;
-// 锐度越高，光越集中在法线正对光源的那段圆弧上：45° 光下直边只剩弧顶的三分之一
-const SPECULAR_SHARPNESS = 3;
-// 高光线往里衰减的距离（px，不随斜面变宽）：最外一像素全亮，再往里一像素只剩三成多
-const SPECULAR_FALLOFF_PX = 1.1;
+// 浅色下又把整块玻璃刷白——都不像玻璃。真实的 Liquid Glass 只在朝光的圆角弧段亮一道细线，直边上几乎没有，
+// 所以下面按朝向的四次方收光：偏离光源方向一点，亮度就掉得很快
+const KEY_LIGHT_LEN = Math.hypot(-0.66, -0.75);
+const KEY_LIGHT = { x: -0.66 / KEY_LIGHT_LEN, y: -0.75 / KEY_LIGHT_LEN };
+const BACK_LIGHT_WEIGHT = 0.44;
+// 高光丝的宽度（CSS px，不随斜面变宽）：大玻璃的边也只亮这么细一道，不会随尺寸变成一圈白雾
+const SPECULAR_FILAMENT_PX = 1.25;
+// 面积超过它的玻璃（整条顶栏、对话框）高光图只按 1× 生成：像素数和 PNG 编码成本都随 dpr² 涨，
+// 2× 屏上一张 900×640 对话框的贴图要编码两百多万像素，尺寸一变就得重来一遍；大玻璃的边稍软一点看不出来
+const HIDPI_SPECULAR_MAX_AREA = 160_000;
 
-function mapCanvas(width, height) {
+// neutral：位移图整张先铺成中性灰（128 = 零偏移），遍历时斜面以内的平坦区就能直接跳过。
+// 直接写像素缓冲，不在画布上 fillRect 再 getImageData 读回来——那一读要等 GPU 把画布同步回内存
+function mapCanvas(width, height, { neutral = false } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
-  return { canvas, context, image: context.createImageData(width, height) };
+  const image = context.createImageData(width, height);
+  if (neutral) {
+    const { data } = image;
+    data.fill(128);
+    for (let alpha = 3; alpha < data.length; alpha += 4) data[alpha] = 255;
+  }
+  return { canvas, context, image };
 }
 
 function toDataUrl({ canvas, context, image }) {
@@ -93,29 +113,45 @@ function toDataUrl({ canvas, context, image }) {
   return canvas.toDataURL("image/png");
 }
 
-// 一次遍历同时产出两张图，都从同一条圆角矩形 SDF 和法线来：
-// - 位移图：折射用，交给 SVG feDisplacementMap（只有 Chromium 需要）；
-// - 高光图：贴着外沿的一道细光——法线朝向光源的圆角弧段最亮，直边淡出。
+// 高光图该按几倍像素生成。高光丝只有 1px 宽，1× 的图在 2× 屏上被拉伸插值就发虚，所以跟着设备像素比走；
+// 按 0.5 一档取整、封顶 2：125% / 175% 这类缩放不各占一份缓存，3× 屏的贴图也不至于大九倍。
+// 大玻璃一律 1×，原因见 HIDPI_SPECULAR_MAX_AREA
+export function getSpecularDpr(area, devicePixelRatio = globalThis.devicePixelRatio ?? 1) {
+  if (area > HIDPI_SPECULAR_MAX_AREA) return 1;
+  return Math.min(2, Math.max(1, Math.round(devicePixelRatio * 2) / 2));
+}
+
+// 一次调用产出两张图，都从同一条圆角矩形 SDF 和法线来：
+// - 位移图（CSS 像素）：折射用，交给 SVG feDisplacementMap（只有 Chromium 需要）；
+// - 高光图（dpr 倍像素）：贴着外沿的一道细光——法线朝向光源的圆角弧段最亮，直边淡出；朝光的弧段里侧再垫一层几像素的薄光。
 //   1px 亮边是整圈一样亮的，这道光有明暗走向，看着才是「光打在玻璃上」；做成普通背景图，所有内核都能用。
 // magnifier 不为空时是一颗放大镜（按住分段控件时浮起的那颗）：整颗往中心取样把底下放大 zoom 倍，
 // 斜面那圈再额外往里借 rimShift 像素，边缘弯得更狠——iOS 26 标签栏透镜「中间放大、越靠边越弯」的样子。
 // 两份位移叠起来按 maxShift 归一化，滤镜的 scale 取它的两倍
-function createGlassMaps({ width, height, radius, bezel, displacement, profile, magnifier }) {
-  const displacementMap = displacement ? mapCanvas(width, height) : null;
-  const specularMap = mapCanvas(width, height);
-  const snellProfile = profile === "lens" ? null : getRefractionProfile();
+function createGlassMaps({ width, height, radius, bezel, displacement, profile, magnifier, dpr }) {
   const halfWidth = width / 2;
   const halfHeight = height / 2;
+  const snellProfile = profile === "lens" ? null : getRefractionProfile();
 
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const cx = x + 0.5 - halfWidth;
+  let displacementMap = null;
+  if (displacement) {
+    // 斜面以内的平坦区位移为零，铺好中性灰就不用逐像素算 SDF——对话框几百像素见方，大半面积都在这里。
+    // 放大镜整颗都在往中心取样，不能跳
+    displacementMap = mapCanvas(width, height, { neutral: !magnifier });
+    const data = displacementMap.image.data;
+    const safeMargin = Math.max(bezel, radius) + 1;
+    const innerW = Math.max(0, halfWidth - safeMargin);
+    const innerH = Math.max(0, halfHeight - safeMargin);
+
+    for (let y = 0; y < height; y += 1) {
       const cy = y + 0.5 - halfHeight;
-      const { depth, nx, ny } = roundedRectEdge(cx, cy, halfWidth, halfHeight, radius);
-      const offset = (y * width + x) * 4;
-      const onBezel = depth > 0 && depth < bezel;
-
-      if (displacementMap) {
+      const inInnerY = !magnifier && Math.abs(cy) < innerH;
+      for (let x = 0; x < width; x += 1) {
+        const cx = x + 0.5 - halfWidth;
+        if (inInnerY && Math.abs(cx) < innerW) continue;
+        const { depth, nx, ny } = roundedRectEdge(cx, cy, halfWidth, halfHeight, radius);
+        const offset = (y * width + x) * 4;
+        const onBezel = depth > 0 && depth < bezel;
         let dx = 0;
         let dy = 0;
         if (onBezel) {
@@ -131,24 +167,60 @@ function createGlassMaps({ width, height, radius, bezel, displacement, profile, 
           dx = (-cx * zoomPull + dx * magnifier.rimShift) / magnifier.maxShift;
           dy = (-cy * zoomPull + dy * magnifier.rimShift) / magnifier.maxShift;
         }
-        const data = displacementMap.image.data;
         data[offset] = 128 + dx * 127;
         data[offset + 1] = 128 + dy * 127;
         data[offset + 2] = 128;
         data[offset + 3] = 255;
       }
+    }
+  }
 
-      if (onBezel) {
-        const facing = nx * KEY_LIGHT.x + ny * KEY_LIGHT.y;
-        const light = Math.max(0, facing) ** SPECULAR_SHARPNESS
-          + BACK_LIGHT_WEIGHT * Math.max(0, -facing) ** SPECULAR_SHARPNESS;
-        const intensity = Math.min(1, light * Math.exp(-Math.max(0, depth - 0.5) / SPECULAR_FALLOFF_PX));
-        const data = specularMap.image.data;
-        data[offset] = 255;
-        data[offset + 1] = 255;
-        data[offset + 2] = 255;
-        data[offset + 3] = Math.round(intensity * 255);
-      }
+  // 高光只落在离外沿几像素以内，和位移图一样跳过中间那一大块
+  const specWidth = Math.max(1, Math.round(width * dpr));
+  const specHeight = Math.max(1, Math.round(height * dpr));
+  const specularMap = mapCanvas(specWidth, specHeight);
+  const specData = specularMap.image.data;
+  const glowWidth = Math.min(4.2, Math.max(2.6, bezel * 0.45));
+  const maxSpecDepth = Math.max(glowWidth, SPECULAR_FILAMENT_PX);
+  const specMargin = Math.max(maxSpecDepth, radius) + 1;
+  const specInnerW = Math.max(0, halfWidth - specMargin);
+  const specInnerH = Math.max(0, halfHeight - specMargin);
+
+  for (let sy = 0; sy < specHeight; sy += 1) {
+    const cy = (sy + 0.5) / dpr - halfHeight;
+    const inInnerY = Math.abs(cy) < specInnerH;
+    for (let sx = 0; sx < specWidth; sx += 1) {
+      const cx = (sx + 0.5) / dpr - halfWidth;
+      if (inInnerY && Math.abs(cx) < specInnerW) continue;
+      const { depth, nx, ny } = roundedRectEdge(cx, cy, halfWidth, halfHeight, radius);
+      if (depth <= 0 || depth >= maxSpecDepth) continue;
+
+      const facing = nx * KEY_LIGHT.x + ny * KEY_LIGHT.y;
+      const dLit = Math.max(0, facing);
+      const dReb = Math.max(0, -facing);
+      const dLit2 = dLit * dLit;
+      const dReb2 = dReb * dReb;
+      const lit = dLit2 * dLit2;
+      const rebound = BACK_LIGHT_WEIGHT * dReb2 * dReb2 * Math.sqrt(dReb);
+      const specDir = lit + rebound;
+
+      // 高光丝 + 里侧薄光，最外一个设备像素按覆盖比例淡出当抗锯齿。
+      // 高光丝在背光处留 3% 的底：整圈轮廓不断，又亮不到描出一圈银边；
+      // 薄光乘的是朝向权重，只跟着朝光的弧段走，系数比高光丝低一个量级——整圈都亮就又成了白雾
+      const edgeAa = Math.min(1, depth * dpr);
+      const rimSharp = 1 - smoothstep(0.15, SPECULAR_FILAMENT_PX, depth);
+      const rg = 1 - Math.min(1, depth / glowWidth);
+      const rimGlow = rg * rg * rg;
+
+      const sharpPart = (0.03 + 0.97 * specDir) * rimSharp;
+      const glowPart = 0.13 * specDir * rimGlow;
+      const intensity = Math.min(1, (sharpPart + glowPart) * edgeAa);
+
+      const offset = (sy * specWidth + sx) * 4;
+      specData[offset] = 255;
+      specData[offset + 1] = 255;
+      specData[offset + 2] = 255;
+      specData[offset + 3] = Math.round(intensity * 255);
     }
   }
 
@@ -158,7 +230,7 @@ function createGlassMaps({ width, height, radius, bezel, displacement, profile, 
   };
 }
 
-// 贴图只和几何有关：同样尺寸的玻璃（同一排胶囊、每次弹出的同一个菜单、窗口来回缩放）
+// 贴图只和几何、高光的 dpr 有关：同样尺寸的玻璃（同一排胶囊、每次弹出的同一个菜单、窗口来回缩放）
 // 不必每次重画像素、重编码 PNG。Map 按插入顺序迭代，命中时删了重插就是「最近用过」，
 // 超出上限从最旧的一头淘汰；一张图几 KB 到几十 KB，48 张封顶。
 const MAP_CACHE_LIMIT = 48;
@@ -166,9 +238,10 @@ const mapCache = new Map();
 
 export function getGlassMaps({
   width, height, radius, bezel, displacement = true, profile = "snell", magnifier = null,
+  dpr = getSpecularDpr(width * height),
 }) {
   const key = [
-    width, height, radius, bezel, displacement ? 1 : 0, profile,
+    width, height, radius, bezel, displacement ? 1 : 0, profile, dpr,
     magnifier ? [magnifier.zoom, magnifier.rimShift, magnifier.maxShift].join("/") : "",
   ].join(":");
   const cached = mapCache.get(key);
@@ -178,7 +251,7 @@ export function getGlassMaps({
     return cached;
   }
 
-  const maps = createGlassMaps({ width, height, radius, bezel, displacement, profile, magnifier });
+  const maps = createGlassMaps({ width, height, radius, bezel, displacement, profile, magnifier, dpr });
   mapCache.set(key, maps);
   if (mapCache.size > MAP_CACHE_LIMIT) mapCache.delete(mapCache.keys().next().value);
   return maps;
@@ -211,10 +284,10 @@ const CHANNEL_ONLY = {
 // 色散：真实玻璃对蓝光折得比红光狠，边缘会析出一道极淡的彩边。R / G / B 各按不同强度弯一次再拼回去。
 // 三个通道先各自压成不透明（colormatrix 在非预乘空间里算，颜色不会被 alpha 压暗）再相加，
 // 最后用中间那次的 alpha 裁回去——窗口是透明的（Tauri 里底下是 Mica），直接相加会把半透明的地方加成不透明的暗块。
-function dispersedDisplacement({ scale, dispersion }) {
+function dispersedDisplacement({ source, scale, dispersion }) {
   const pass = (channel, factor) => [
     svgElement("feDisplacementMap", {
-      in: "blurred",
+      in: source,
       in2: "map",
       scale: scale * factor,
       "data-base-scale": scale * factor,
@@ -234,7 +307,8 @@ function dispersedDisplacement({ scale, dispersion }) {
   ];
 }
 
-// 先轻模糊再折射：模糊放在折射前，边缘的透镜弯折才保持清晰；饱和度拉高是 Apple 材质「颜色透上来」的那股鲜
+// 先轻模糊再折射：模糊放在折射前，边缘的透镜弯折才保持清晰；blur 为 0 时直接跳过模糊节点，
+// 避免透明档和放大镜多走一遍采样而轻微发软。饱和度适度拉高是 Apple 材质「颜色透上来」的那股鲜
 export function upsertLiquidGlassFilter(id, { width, height, mapUrl, scale, blur, saturation, dispersion = 0 }) {
   const host = ensureFilterHost();
   host.querySelector(`#${id}`)?.remove();
@@ -249,16 +323,19 @@ export function upsertLiquidGlassFilter(id, { width, height, mapUrl, scale, blur
     // 位移图必须按原值读取；默认的 linearRGB 会把 128 换算成别的值，整块背景都会偏移
     "color-interpolation-filters": "sRGB",
   });
+  const source = blur > 0 ? "blurred" : "SourceGraphic";
   filter.append(
     // 边缘按最外一圈像素延伸：默认往外取到的是透明，模糊一加重，玻璃四周就淡出一圈虚边
-    svgElement("feGaussianBlur", { in: "SourceGraphic", stdDeviation: blur, edgeMode: "duplicate", result: "blurred" }),
+    ...(blur > 0
+      ? [svgElement("feGaussianBlur", { in: "SourceGraphic", stdDeviation: blur, edgeMode: "duplicate", result: "blurred" })]
+      : []),
     svgElement("feImage", {
       href: mapUrl, x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "map",
     }),
     ...(dispersion > 0
-      ? dispersedDisplacement({ scale, dispersion })
+      ? dispersedDisplacement({ source, scale, dispersion })
       : [svgElement("feDisplacementMap", {
-        in: "blurred", in2: "map", scale, "data-base-scale": scale, xChannelSelector: "R", yChannelSelector: "G", result: "refracted",
+        in: source, in2: "map", scale, "data-base-scale": scale, xChannelSelector: "R", yChannelSelector: "G", result: "refracted",
       })]),
     svgElement("feColorMatrix", { in: "refracted", type: "saturate", values: saturation }),
   );

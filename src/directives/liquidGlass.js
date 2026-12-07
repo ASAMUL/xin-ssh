@@ -1,5 +1,6 @@
 import {
   getGlassMaps,
+  getSpecularDpr,
   removeLiquidGlassFilter,
   supportsLiquidRefraction,
   upsertLiquidGlassFilter,
@@ -19,7 +20,7 @@ const DEFAULTS = {
   saturation: 1.5,
   // 色散强度：R / B 通道比 G 少弯 / 多弯的比例，0 关闭。
   // 曾给到 0.07，压在樱色水滴、终端彩字上时边缘析出的彩边太明显，会被当成玻璃描了一圈颜色
-  dispersion: 0.03,
+  dispersion: 0.024,
   // 薄透镜：弯折只挤在最外一圈，斜面以内完全不动（三档材质都用它，见下面的 GLASS_* 预设）。
   // 开了它 bezel / scale 由尺寸推出来，不再看传入的值
   lens: false,
@@ -31,20 +32,22 @@ const DEFAULTS = {
 };
 
 // 三档材质的折射参数，和 liquid-glass.css 的 .liquid-glass--clear / --regular、弹出层的 .liquid-menu 等配对用
-// （底色、亮度压缩在那边）。边缘统一用薄透镜，大小玻璃的边看着一样厚；越往后上面的字越多，背后糊得越重
-export const GLASS_CLEAR = { lens: true, blur: 0 };
-export const GLASS_REGULAR = { lens: true, blur: 5 };
-export const GLASS_THICK = { lens: true, blur: 10 };
+// （底色、亮度压缩在那边）。边缘统一用薄透镜，大小玻璃的边看着一样厚。
+// 越往后上面的字越多：背后糊得越重，饱和度和色散也逐档收——鲜艳的底色和彩边会跟字抢视线
+export const GLASS_CLEAR = { lens: true, blur: 0, saturation: 1.5, dispersion: 0.032 };
+export const GLASS_REGULAR = { lens: true, blur: 6, saturation: 1.48, dispersion: 0.022 };
+export const GLASS_THICK = { lens: true, blur: 12, saturation: 1.4, dispersion: 0.016 };
 
 // 色散要把位移做三遍，成本随面积涨；整条顶栏、大对话框底下本来也没有高对比的边缘可析出彩边，只给控件尺寸的玻璃开
 const DISPERSION_MAX_AREA = 160_000;
-// 薄透镜的比例照鸿蒙 AppleUI：斜面宽 = 短边一半的 24%，最外沿偏折 = 斜面宽的 2 倍。
-// 按短边算，46px 的胶囊斜面约 5.5px、最外沿往里借 11px 的背景，大小玻璃的边看着一样厚。
-// 斜面封顶 10px：菜单、对话框的短边有几百像素，照比例斜面会宽到二三十像素，边上整圈被拉花；
-// 控件尺寸的玻璃（短边 80px 以内）碰不到这个顶
-const LENS_BEZEL_RATIO = 0.24;
-const LENS_BEZEL_MAX = 10;
-const LENS_SHIFT_RATIO = 2;
+// 薄透镜的比例最早照鸿蒙 AppleUI（斜面 = 短边一半的 24%、偏折 = 斜面宽 2 倍、封顶 10px），
+// 现在是 28% / 1.85 倍 / 封顶 11px：46px 的胶囊斜面约 6.4px、最外沿往里借 12px 的背景。
+// 比例别再往上加：36px 的小胶囊斜面已有 5px，再宽就伸到文字底下，字跟着被弯。
+// 封顶是因为菜单、对话框的短边有几百像素，照比例斜面会宽到二三十像素，边上整圈被拉花；
+// 控件尺寸的玻璃（短边 78px 以内）碰不到这个顶
+const LENS_BEZEL_RATIO = 0.28;
+const LENS_BEZEL_MAX = 11;
+const LENS_SHIFT_RATIO = 1.85;
 // 放大镜的边比静止的玻璃厚：斜面占短边一半的 35%，边上再往里多借 1.2 倍斜面宽，
 // 胶囊的上下沿被折进透镜里，成两道弧（参考图里标签栏的边线就是这么弯进去的）
 const MAGNIFY_BEZEL_RATIO = 0.35;
@@ -74,6 +77,20 @@ const resizeObserver = new ResizeObserver((entries) => {
   }
   for (const [surface, geometry] of measured) surface.render(geometry);
 });
+
+// 高光图按设备像素比生成，可窗口拖到缩放比不同的显示器上时 CSS 尺寸不变，上面的 ResizeObserver 不会响。
+// 盯住「当前 dpr」这条 resolution 媒体查询，一变就让所有玻璃按已知几何重渲一遍
+// （签名里带着 dpr，量化后没变的玻璃什么都不做），再换成新 dpr 的查询接着盯
+function watchDevicePixelRatio() {
+  if (typeof matchMedia !== "function") return;
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener("change", () => {
+    for (const surface of surfaces.values()) {
+      if (surface.geometry) surface.render(surface.geometry);
+    }
+    watchDevicePixelRatio();
+  }, { once: true });
+}
+watchDevicePixelRatio();
 
 class LiquidGlassSurface {
   constructor(element, options) {
@@ -120,11 +137,12 @@ class LiquidGlassSurface {
       scale = this.options.scale;
     }
     const profile = lens || magnifier ? "lens" : "snell";
-    const signature = [width, height, radius, bezel, scale, blur, saturation, dispersion, refraction, profile].join(":");
+    const dpr = getSpecularDpr(width * height);
+    const signature = [width, height, radius, bezel, scale, blur, saturation, dispersion, refraction, profile, dpr].join(":");
     if (signature !== this.signature) {
       this.signature = signature;
       const { displacementUrl, specularUrl } = getGlassMaps({
-        width, height, radius, bezel, displacement: refraction, profile, magnifier,
+        width, height, radius, bezel, displacement: refraction, profile, magnifier, dpr,
       });
       this.element.style.setProperty("--lg-specular", `url("${specularUrl}")`);
       if (refraction) {
@@ -200,7 +218,7 @@ export function autoAttachLiquidGlass(rules) {
 // 鼠标当光源：iOS 靠陀螺仪让玻璃上的光跟着手机转，桌面没有陀螺仪，就让一团柔光跟着指针走。
 // 整个文档只挂一个 pointermove、每帧最多写一次坐标，只写进指针正下方那块玻璃；
 // 显不显示、多亮由 CSS 决定（liquid-glass.css 的 --lg-glow-*），这里不碰样式。
-// 玻璃的位置只在指针刚移进来时量一次：点「连接 | 工作区」这类按钮时指针正停在玻璃上，
+// 玻璃的位置只在指针刚移进来时量一次：点顶栏「连接」、会话标签这类按钮时指针正停在玻璃上，
 // 每帧都 getBoundingClientRect 的话，切换页面那一帧会被它逼着提前整页重排。滚动、缩放窗口后作废重量。
 export function trackLiquidGlassPointer() {
   let frame = 0;
@@ -243,8 +261,9 @@ export function trackLiquidGlassPointer() {
 const reducedMotion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
 
 // 选中水滴换位置时被拉长、落定时回弹一下——iOS 26 分段控件里那颗水滴「流过去」的手感。
-// 挂在 UTabs 上、值传当前选中项：v-liquid-stretch="activeView"。
-// 平移本身仍是 Nuxt UI / Reka 的 translate + width 过渡，这里只叠一段 scale 动画（独立属性，不和 translate 打架），
+// UTabs 上挂指令、值传当前选中项（如 v-liquid-stretch="activeTab"）；不是 UTabs 的（顶栏会话标签的共享水滴）
+// 自己在换位时调 stretchIndicator，水滴上带 data-slot="indicator" 就行。
+// 平移本身是各自的 translate + width 过渡，这里只叠一段 scale 动画（独立属性，不和 translate 打架），
 // 用 Web Animations 播，不往元素上加类——组件重渲染时不会把动画冲掉。
 const STRETCH_KEYFRAMES = [
   { scale: "1 1" },
