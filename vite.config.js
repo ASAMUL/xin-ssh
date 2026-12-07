@@ -4,11 +4,12 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import ui from '@nuxt/ui/vite'
 import { DEVICON_NAMES } from "./src/config/osIcons.js";
+import { SHELL_DEVICON_NAMES } from "./src/config/shellIcons.js";
 
 const host = process.env.TAURI_DEV_HOST;
 const require = createRequire(import.meta.url);
 
-// devicon 全集 5MB，整包 addCollection 会让首包翻几倍；这里只切出系统图标目录里
+// devicon 全集 5MB，整包 addCollection 会让首包翻几倍；这里只切出系统图标目录和本地 shell
 // 用到的那几十个，作为 virtual:os-icons 交给 main.js 注册（Tauri 离线，不能走 Iconify API）。
 function osIconCollection() {
   const virtualId = "virtual:os-icons";
@@ -20,9 +21,10 @@ function osIconCollection() {
     load(id) {
       if (id !== resolvedId) return null;
       const collection = JSON.parse(readFileSync(require.resolve("@iconify-json/devicon/icons.json"), "utf8"));
-      const icons = Object.fromEntries(DEVICON_NAMES.map((name) => {
+      const names = [...new Set([...DEVICON_NAMES, ...SHELL_DEVICON_NAMES])];
+      const icons = Object.fromEntries(names.map((name) => {
         const icon = collection.icons[name];
-        if (!icon) throw new Error(`devicon 中没有图标 "${name}"，请检查 src/config/osIcons.js`);
+        if (!icon) throw new Error(`devicon 中没有图标 "${name}"，请检查 src/config/osIcons.js 和 shellIcons.js`);
         return [name, icon];
       }));
       const { prefix, width, height } = collection;

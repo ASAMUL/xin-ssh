@@ -8,6 +8,7 @@ import { useSessionStore } from "../stores/sessionStore";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useUiStore } from "../stores/uiStore";
 import { localizeError } from "../utils/appError";
+import { isLocalSession } from "../utils/sessionKind";
 import { normalizeRemotePath } from "../utils/remotePath";
 import { TERMINAL_CWD_STATUS } from "../utils/terminalCwd";
 
@@ -52,6 +53,12 @@ export function useTerminalLinks() {
 
   // scheme / path：从 URL 点进来时（https://localhost:8443/admin），转发后原样拼回去
   async function openPort(session, remotePort, { scheme = "http", path = "/" } = {}) {
+    // 本地终端里的 localhost 就是本机，不用转发，直接开
+    if (isLocalSession(session)) {
+      if (NON_HTTP_PORTS.has(remotePort)) return;
+      openUrl(`${scheme}://localhost:${remotePort}${path}`).catch((error) => uiStore.setError(error));
+      return;
+    }
     if (!canReachTerminalHost(session)) return;
     try {
       const forward = await sessionStore.forwardPort(session.id, remotePort);

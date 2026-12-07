@@ -1,9 +1,10 @@
-/* 快速连接弹层（会话标签条的加号）。
+/* 快速连接弹层（会话标签条的加号、首页的本地终端按钮）。
    内容经 Popover portal 渲染到 body，样式必须全局；
-   玻璃材质由全局的 .liquid-menu 提供（vite.config.js 给所有 Popover 挂上），这里只管尺寸。 */
+   玻璃材质由全局的 .liquid-menu 提供（vite.config.js 给所有 Popover 挂上），这里只管尺寸。
+   比只放 SSH 连接时宽一些：本地 shell 右边是程序路径，太窄就只剩半截盘符 */
 
 .quick-connect-popover {
-  width: 324px;
+  width: 372px;
   max-height: min(480px, calc(100vh - 96px));
   display: flex;
   flex-direction: column;

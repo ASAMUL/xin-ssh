@@ -16,6 +16,7 @@ import { GLASS_REGULAR } from "../../directives/liquidGlass";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useUiStore } from "../../stores/uiStore";
+import { isLocalSession } from "../../utils/sessionKind";
 import { useWorkspaceNavigationLock } from "../../composables/useWorkspaceNavigationLock";
 
 const sessionStore = useSessionStore();
@@ -24,8 +25,10 @@ const uiStore = useUiStore();
 const navigationLocked = useWorkspaceNavigationLock();
 
 const hasActiveSession = computed(() => Boolean(sessionStore.activeSession));
-// 沉浸时概览栏整个不渲染（不是只隐藏），splitpanes 才会把宽度全部让给终端
-const showMonitor = computed(() => settingsStore.showMonitorSidebar && !uiStore.isWorkspaceImmersive);
+// 沉浸时概览栏整个不渲染（不是只隐藏），splitpanes 才会把宽度全部让给终端；
+// 本地终端没有远端主机可看，同样不渲染，但不改用户的开关，切回 SSH 标签时概览还在
+const showMonitor = computed(() => settingsStore.showMonitorSidebar && !uiStore.isWorkspaceImmersive
+  && !isLocalSession(sessionStore.activeSession));
 
 // splitpanes 拖拽结束才落盘；兼容事件载荷为数组或 { panes } 两种形态
 function persistMonitorPaneSize(event) {

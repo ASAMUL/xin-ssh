@@ -185,7 +185,8 @@
   padding-inline-end: 14px;
 }
 
-.home-more {
+/* 只放图标的玻璃按钮：本地终端、更多 */
+.home-icon-action {
   width: 46px;
   justify-content: center;
   color: var(--xin-text-body);

@@ -11,6 +11,7 @@ import { useUiStore } from "../../stores/uiStore";
 import { useSessionLatency } from "../../composables/useSessionLatency";
 import { formatUptimeShort, latencyLevel } from "../../utils/formatMetrics";
 import { GLASS_REGULAR } from "../../directives/liquidGlass";
+import { isLocalSession } from "../../utils/sessionKind";
 
 const { t } = useI18n();
 const sessionStore = useSessionStore();
@@ -22,11 +23,15 @@ useSessionLatency(sessionStore);
 const session = computed(() => sessionStore.activeSession);
 const profileStore = useProfileStore();
 const isProduction = computed(() => profileStore.isProductionProfile(session.value?.profileId));
+const isLocal = computed(() => isLocalSession(session.value));
 const statusLabel = computed(() => (session.value ? t(`monitor.status.${session.value.status}`) : ""));
-// 连接目标原来在终端头部左边；头部改成浮在画面上的胶囊后挪到这里，免得压住终端每行的开头
-const endpoint = computed(() => (session.value
-  ? `${session.value.username}@${session.value.host}:${session.value.port}`
-  : ""));
+// 连接目标原来在终端头部左边；头部改成浮在画面上的胶囊后挪到这里，免得压住终端每行的开头。
+// 本地终端换成 shell 的程序路径：装了两个 pwsh 时靠它分清开的是哪一个
+const endpoint = computed(() => {
+  if (!session.value) return "";
+  if (isLocal.value) return session.value.shell.path;
+  return `${session.value.username}@${session.value.host}:${session.value.port}`;
+});
 const latencyLabel = computed(() => {
   const latency = session.value?.latencyMs;
   return Number.isFinite(latency) ? `${latency} ms` : "--";
@@ -74,16 +79,16 @@ async function copyForwardAddress(forward) {
   <footer v-liquid-glass="GLASS_REGULAR" class="workspace-status-bar liquid-glass liquid-glass--regular">
     <span class="status-item status-connection" :class="session?.status" :title="statusLabel">
       <i></i>
-      <span>SSH</span>
+      <span>{{ isLocal ? t("localTerminal.badge") : "SSH" }}</span>
     </span>
     <span v-if="isProduction" class="status-item">
       <span class="production-badge">{{ t("profile.productionBadge") }}</span>
     </span>
-    <span v-if="endpoint" class="status-item status-endpoint" :title="t('statusBar.endpoint')">
+    <span v-if="endpoint" class="status-item status-endpoint" :title="t(isLocal ? 'localTerminal.shellPath' : 'statusBar.endpoint')">
       <span>{{ endpoint }}</span>
     </span>
     <span class="status-item">UTF-8</span>
-    <span class="status-item" :title="t('statusBar.latencyHint')">
+    <span v-if="!isLocal" class="status-item" :title="t('statusBar.latencyHint')">
       {{ t("statusBar.latency") }}
       <strong class="status-latency" :class="latencyClass">{{ latencyLabel }}</strong>
     </span>
@@ -115,8 +120,8 @@ async function copyForwardAddress(forward) {
     </UDropdownMenu>
 
     <span class="status-spacer"></span>
-    <span v-if="connectedFor" class="status-item" :title="t('statusBar.connectedHint')">
-      {{ t("statusBar.connectedFor") }}
+    <span v-if="connectedFor" class="status-item" :title="t(isLocal ? 'localTerminal.runningHint' : 'statusBar.connectedHint')">
+      {{ t(isLocal ? "localTerminal.runningFor" : "statusBar.connectedFor") }}
       <strong>{{ connectedFor }}</strong>
     </span>
   </footer>

@@ -5,6 +5,7 @@ import { useScroll } from "@vueuse/core";
 import { useToast } from "@nuxt/ui/composables";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import LiquidLensTabs from "../AppShell/LiquidLensTabs.vue";
+import QuickConnectMenu from "../AppShell/QuickConnectMenu.vue";
 import LottieAnimation from "../LottieAnimation.vue";
 import { GLASS_CLEAR } from "../../directives/liquidGlass";
 import catDrawingUrl from "../../assets/lottie/cat-drawing.lottie?url";
@@ -601,10 +602,25 @@ function showError(error) {
             />
           </UFieldGroup>
 
+          <!-- 一个会话都没开时标签条（连同它的加号）不显示，首页得有自己的本地终端入口 -->
+          <QuickConnectMenu scope="local">
+            <UButton
+              v-liquid-glass="GLASS_CLEAR"
+              class="home-icon-action liquid-glass liquid-glass--clear"
+              color="neutral"
+              variant="ghost"
+              size="lg"
+              square
+              icon="i-lucide-terminal"
+              :aria-label="t('localTerminal.open')"
+              :title="t('localTerminal.open')"
+            />
+          </QuickConnectMenu>
+
           <UDropdownMenu :items="moreMenuItems" size="sm" :content="{ align: 'end' }">
             <UButton
               v-liquid-glass="GLASS_CLEAR"
-              class="home-more liquid-glass liquid-glass--clear"
+              class="home-icon-action liquid-glass liquid-glass--clear"
               color="neutral"
               variant="ghost"
               size="lg"

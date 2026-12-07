@@ -6,6 +6,8 @@ import OsIconTile from "./ConnectionManager/OsIconTile.vue";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
 import { resolveProfileOsIcon } from "../config/osIcons";
+import { resolveShellIcon } from "../config/shellIcons";
+import { isLocalSession } from "../utils/sessionKind";
 
 const props = defineProps({
   sessions: {
@@ -23,11 +25,13 @@ const emit = defineEmits(["select", "close", "move", "dragging"]);
 const { t } = useI18n();
 const profileStore = useProfileStore();
 
-// 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开
+// 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开；本地终端挂 shell 的标
 const osIcons = computed(() => Object.fromEntries(
   props.sessions.map((session) => [
     session.id,
-    resolveProfileOsIcon(profileStore.profiles.find((profile) => profile.id === session.profileId)),
+    isLocalSession(session)
+      ? resolveShellIcon(session.shell)
+      : resolveProfileOsIcon(profileStore.profiles.find((profile) => profile.id === session.profileId)),
   ]),
 ));
 
@@ -61,7 +65,13 @@ function hasStatusAlert(session) {
 }
 
 function tabLabel(session) {
-  return hasStatusAlert(session) ? `${session.name} · ${t(`monitor.status.${session.status}`)}` : session.name;
+  return hasStatusAlert(session) ? `${session.name} · ${statusText(session)}` : session.name;
+}
+
+// 本地 shell 停了是「已退出」，不是「已断开」
+function statusText(session) {
+  if (isLocalSession(session) && session.status === "closed") return t("localTerminal.statusExited");
+  return t(`monitor.status.${session.status}`);
 }
 
 function selectSessionTab(session) {

@@ -11,7 +11,15 @@ import {
   stopTerminalForward,
   trustHostKey,
 } from "../services/workspaceApi";
+import {
+  closeLocalTerminal,
+  resizeLocalTerminal,
+  sendLocalTerminalInput,
+  startLocalTerminal,
+} from "../services/localTerminalApi";
 import { i18n } from "../i18n";
+import { LOCAL_SESSION_KIND, isLocalSession } from "../utils/sessionKind";
+import { localShellExitOutcome } from "../utils/localShellExit";
 import { connectionIdentity, sameConnection } from "../utils/connectionIdentity";
 import { normalizeAgentConfig } from "../utils/sshAgent";
 import { usesSavedCredentials } from "../utils/authentication";
@@ -37,6 +45,7 @@ import { useProfileStore } from "./profileStore";
 import { useSettingsStore } from "./settingsStore";
 import { useUiStore } from "./uiStore";
 import { useFileExplorerStore } from "./fileExplorerStore";
+import { localShellLabel, useLocalShellStore } from "./localShellStore";
 import { detectOsIcon } from "../config/osIcons";
 
 const TERMINAL_EVENT_NAME = "terminal-event";
@@ -86,6 +95,7 @@ export const useSessionStore = defineStore("sessions", {
       const priority = { connected: 4, connecting: 3, error: 2, authRequired: 1, closed: 1 };
       const statuses = {};
       for (const session of state.sessions) {
+        if (isLocalSession(session)) continue;
         const current = statuses[session.profileId];
         if (!current || (priority[session.status] ?? 0) > (priority[current] ?? 0)) {
           statuses[session.profileId] = session.status;
@@ -144,11 +154,10 @@ export const useSessionStore = defineStore("sessions", {
       }
 
       const preferredLabelIndex = Number.isInteger(labelIndex) && labelIndex > 0 ? labelIndex : null;
-      const usedLabels = new Set(this.sessions
-        .filter((session) => session.profileId === profile.id)
-        .map((session) => session.labelIndex ?? 1));
+      const sameProfile = (session) => session.profileId === profile.id;
+      const usedLabels = new Set(this.sessions.filter(sameProfile).map((session) => session.labelIndex ?? 1));
       const resolvedLabelIndex = preferredLabelIndex && !usedLabels.has(preferredLabelIndex)
-        ? preferredLabelIndex : nextSessionLabelIndex(this.sessions, profile.id);
+        ? preferredLabelIndex : nextSessionLabelIndex(this.sessions, sameProfile);
       const session = {
         id: crypto.randomUUID(),
         profileId: profile.id,
@@ -197,6 +206,47 @@ export const useSessionStore = defineStore("sessions", {
       if (autoStart && shouldAutoConnectSession(session)) {
         this.startSessionAutomatically(session.id);
       }
+      return session;
+    },
+    // 本地 shell 总是新开一个标签，和加号开 SSH 一样；同一种 shell 开第二个显示 "PowerShell (2)"
+    openLocalSession(shell) {
+      const sameShell = (session) => isLocalSession(session) && session.shell.id === shell.id;
+      const labelIndex = nextSessionLabelIndex(this.sessions, sameShell);
+      const session = {
+        id: crypto.randomUUID(),
+        kind: LOCAL_SESSION_KIND,
+        shell: { id: shell.id, kind: shell.kind, name: shell.name, path: shell.path },
+        profileId: null,
+        workspaceDir: useSettingsStore().workspaceDir,
+        labelIndex,
+        name: sessionDisplayName(localShellLabel(shell), labelIndex),
+        status: "closed",
+        isClosing: false,
+        error: null,
+        hostKeyChange: null,
+        currentAttemptId: null,
+        connectedAt: null,
+        lastDisconnectReason: null,
+        createdAt: Date.now(),
+        terminalRevision: 0,
+        terminalCwd: null,
+        portForwards: [],
+        terminalColumns: INITIAL_TERMINAL_COLUMNS,
+        terminalRows: INITIAL_TERMINAL_ROWS,
+        // 下面几项本地会话用不到，留着同样的字段，读会话的组件就不用到处判空
+        systemInfo: null,
+        systemInfoError: null,
+        systemInfoLoading: false,
+        systemInfoUpdatedAt: null,
+        metricHistory: [],
+        latencyMs: null,
+      };
+
+      this.sessions.push(session);
+      this.activeSessionId = session.id;
+      useLocalShellStore().markUsed(shell.id);
+      this.persistSessionLayout();
+      this.startLocalTerminalForSession(session.id);
       return session;
     },
     // 工作区只保存可重新解析的连接引用；恢复后生成新的运行时 sessionId，避免复用旧事件和文件状态。
@@ -286,7 +336,7 @@ export const useSessionStore = defineStore("sessions", {
         useAuthenticationStore().cancelOwner(`terminal:${sessionId}`);
         closing = (async () => {
           await terminalStartRequests.get(sessionId)?.catch(() => {});
-          await closeTerminalSession(sessionId);
+          await (isLocalSession(session) ? closeLocalTerminal(sessionId) : closeTerminalSession(sessionId));
           const closingIndex = this.sessions.findIndex((session) => session.id === sessionId);
           clearSessionCredentials(sessionId);
           clearTerminalBuffer(sessionId);
@@ -351,6 +401,7 @@ export const useSessionStore = defineStore("sessions", {
     // 输入、已保存凭据和重连共用尝试管理，所有异步边界都核对原会话与目标。
     async startTerminalForSession(sessionId, credentials = {}, options = {}) {
       const session = this.findSession(sessionId);
+      if (isLocalSession(session)) return this.startLocalTerminalForSession(sessionId, options);
       if (!session || session.isClosing || session.status === "connecting"
         || (session.status === "connected" && !options.force)) return false;
 
@@ -445,6 +496,46 @@ export const useSessionStore = defineStore("sessions", {
         if (terminalStartRequests.get(sessionId) === startRequest) terminalStartRequests.delete(sessionId);
       }
     },
+    // 本地 shell 没有认证和凭据；重启（force）时后端会先结束这个标签里还在跑的旧 shell
+    async startLocalTerminalForSession(sessionId, { force = false } = {}) {
+      const session = this.findSession(sessionId);
+      if (!session || session.isClosing || session.status === "connecting"
+        || (session.status === "connected" && !force)) return false;
+
+      const attemptId = createTerminalAttemptId(session.id);
+      session.status = "connecting";
+      session.error = null;
+      session.currentAttemptId = attemptId;
+      session.connectedAt = null;
+      session.lastDisconnectReason = null;
+      let startRequest;
+      try {
+        await this.startListening();
+        if (session.isClosing || this.findSession(sessionId)?.currentAttemptId !== attemptId) return false;
+        resetTerminalBuffer(session);
+        startRequest = startLocalTerminal({
+          sessionId: session.id,
+          attemptId,
+          shellId: session.shell.id,
+          columns: session.terminalColumns,
+          rows: session.terminalRows,
+        });
+        terminalStartRequests.set(sessionId, startRequest);
+        await startRequest;
+        return true;
+      } catch (error) {
+        const latestSession = this.findSession(sessionId);
+        if (latestSession && !latestSession.isClosing && latestSession.currentAttemptId === attemptId
+          && latestSession.status === "connecting") {
+          latestSession.status = "error";
+          latestSession.error = localizeError(error);
+          latestSession.lastDisconnectReason = "error";
+        }
+        return false;
+      } finally {
+        if (terminalStartRequests.get(sessionId) === startRequest) terminalStartRequests.delete(sessionId);
+      }
+    },
     startSessionAutomatically(sessionId = this.activeSessionId, options = {}) {
       const session = this.findSession(sessionId);
       if (!session || (!session.credentialRef && usesSavedCredentials(session.authMethod))) return false;
@@ -465,7 +556,8 @@ export const useSessionStore = defineStore("sessions", {
       const session = this.findSession(sessionId);
       if (!session || session.isClosing || session.status !== "connected" || !data) return;
 
-      await sendTerminalInput({
+      const send = isLocalSession(session) ? sendLocalTerminalInput : sendTerminalInput;
+      await send({
         sessionId: session.id,
         data,
       });
@@ -481,7 +573,8 @@ export const useSessionStore = defineStore("sessions", {
       session.terminalRows = rows;
       if (session.isClosing || session.status !== "connected") return;
 
-      await resizeTerminal({
+      const resize = isLocalSession(session) ? resizeLocalTerminal : resizeTerminal;
+      await resize({
         sessionId: session.id,
         columns,
         rows,
@@ -500,7 +593,7 @@ export const useSessionStore = defineStore("sessions", {
     // 同一个端口已经转发过就直接复用：反复点同一个端口不该开一堆本机端口
     async forwardPort(sessionId, remotePort) {
       const session = this.findSession(sessionId);
-      if (!session || session.status !== "connected") throw { code: ERROR_CODES.sessionNotRunning, message: "", params: {} };
+      if (!session || isLocalSession(session) || session.status !== "connected") throw { code: ERROR_CODES.sessionNotRunning, message: "", params: {} };
       session.portForwards ??= [];
       const existing = session.portForwards.find((forward) => forward.remotePort === remotePort);
       if (existing) return existing;
@@ -533,9 +626,10 @@ export const useSessionStore = defineStore("sessions", {
       this.persistSessionLayout();
     },
     // 将关闭或顺序变更后的完整状态一次写入，后端按字段合并，不会覆盖其它工作区偏好。
+    // 本地终端不进恢复列表：重启应用后旧 shell 里的进程和目录本来就没了，恢复出一个空 shell 没意义
     persistSessionLayout() {
       if (this.isRestoringSessions || !useSettingsStore().workspaceDir) return;
-      const sessions = this.sessions.filter((session) => !session.isClosing);
+      const sessions = this.sessions.filter((session) => !session.isClosing && !isLocalSession(session));
       const activeSession = sessions.find((session) => session.id === this.activeSessionId);
       return useSettingsStore().applySettingsPatch({
         sessionRestore: {
@@ -559,12 +653,7 @@ export const useSessionStore = defineStore("sessions", {
       }
 
       if (event.kind === "output") {
-        const data = event.data ?? "";
-        if (!data) return;
-
-        const sink = terminalSinks.get(session.id);
-        if (sink?.revision === session.terminalRevision) sink.write(data);
-        else appendTerminalChunk(session.id, data);
+        if (event.data) writeTerminalOutput(session, event.data);
         return;
       }
 
@@ -576,7 +665,7 @@ export const useSessionStore = defineStore("sessions", {
         session.connectedAt = Date.now();
         session.lastDisconnectReason = null;
         // 首页「最近连接」打点，失败不影响会话
-        if (session.workspaceDir === useSettingsStore().workspaceDir) {
+        if (!isLocalSession(session) && session.workspaceDir === useSettingsStore().workspaceDir) {
           useProfileStore().markConnected(session.profileId);
           // 还没识别过系统的连接主动采样一次；监控栏隐藏时不会轮询，不能指望它顺带识别
           const profile = useProfileStore().activeProfiles.find((item) => item.id === session.profileId);
@@ -589,6 +678,11 @@ export const useSessionStore = defineStore("sessions", {
         session.status = "connecting";
         session.error = null;
         session.lastDisconnectReason = null;
+        return;
+      }
+
+      if (event.kind === "closed" && isLocalSession(session)) {
+        this.handleLocalShellExit(session, event);
         return;
       }
 
@@ -618,6 +712,22 @@ export const useSessionStore = defineStore("sessions", {
           this.maybeAutoReconnect(session, session.lastDisconnectReason);
         }
       }
+    },
+    // 退出码 0 直接关标签；非 0 留着标签，回车重启、Ctrl+D 关掉（见 TerminalViewport）。规则在 localShellExit.js
+    handleLocalShellExit(session, event) {
+      session.status = "closed";
+      session.lastDisconnectReason = event.reason ?? "exited";
+      const outcome = localShellExitOutcome(event);
+      if (outcome.action === "close") {
+        this.closeSession(session.id);
+        return;
+      }
+      if (outcome.action !== "notice") return;
+      const notice = outcome.code === null
+        ? i18n.global.t("localTerminal.exited")
+        : i18n.global.t("localTerminal.exitedWithCode", { code: outcome.code });
+      // 灰字另起一行，和 shell 自己的输出分开
+      writeTerminalOutput(session, `\r\n\x1b[2m${notice}\x1b[0m\r\n`);
     },
     async trustHostKeyAndReconnect(sessionId = this.activeSessionId) {
       const session = this.findSession(sessionId);
@@ -661,7 +771,8 @@ export const useSessionStore = defineStore("sessions", {
       return this.maybeAutoReconnect(session, "remote");
     },
     maybeAutoReconnect(session, reason = "remote") {
-      if (!session || session.isClosing || session.hostKeyChange || reason === TERMINAL_CLOSE_REASON_CLIENT
+      if (!session || isLocalSession(session) || session.isClosing || session.hostKeyChange
+        || reason === TERMINAL_CLOSE_REASON_CLIENT
         || !["closed", "error"].includes(session.status)
         || (usesSavedCredentials(session.authMethod) && !readSessionCredentials(session) && !session.credentialRef)) {
         return false;
@@ -686,7 +797,8 @@ export const useSessionStore = defineStore("sessions", {
     },
     async refreshSystemInfo(sessionId = this.activeSessionId) {
       const session = this.findSession(sessionId);
-      if (!session || session.isClosing || session.status !== "connected" || session.systemInfoLoading) return null;
+      if (!session || isLocalSession(session) || session.isClosing || session.status !== "connected"
+        || session.systemInfoLoading) return null;
       const attemptId = session.currentAttemptId;
 
       ensureSystemInfoState(session);
@@ -722,7 +834,7 @@ export const useSessionStore = defineStore("sessions", {
     // 状态栏的延迟：失败只清空读数，不打扰用户；断线由终端事件和系统信息采样负责发现
     async measureLatency(sessionId = this.activeSessionId) {
       const session = this.findSession(sessionId);
-      if (!session || session.isClosing || session.status !== "connected") return null;
+      if (!session || isLocalSession(session) || session.isClosing || session.status !== "connected") return null;
       const attemptId = session.currentAttemptId;
 
       try {
@@ -776,6 +888,13 @@ function appendTerminalChunk(sessionId, data) {
     buffer.totalLength -= firstChunk.length - alignedChunk.length;
     buffer.chunks[0] = alignedChunk;
   }
+}
+
+// 终端组件挂上了就直接写，还没挂（刚开的标签、重连换新终端）就先攒着，挂载时一次交出去
+function writeTerminalOutput(session, data) {
+  const sink = terminalSinks.get(session.id);
+  if (sink?.revision === session.terminalRevision) sink.write(data);
+  else appendTerminalChunk(session.id, data);
 }
 
 function readTerminalBuffer(sessionId) {
@@ -844,11 +963,12 @@ function sessionDisplayName(profileName, labelIndex) {
   return labelIndex > 1 ? `${profileName} (${labelIndex})` : profileName;
 }
 
-// 最小可用编号：1 号无后缀；关掉的编号可复用，保证同屏不重名
-function nextSessionLabelIndex(sessions, profileId) {
+// 最小可用编号：1 号无后缀；关掉的编号可复用，保证同屏不重名。
+// isSameTarget 圈出「同一个目标」的标签：同一个连接配置，或同一种本地 shell
+function nextSessionLabelIndex(sessions, isSameTarget) {
   const used = new Set(
     sessions
-      .filter((session) => session.profileId === profileId)
+      .filter(isSameTarget)
       .map((session) => session.labelIndex ?? 1),
   );
   let index = 1;

@@ -16,6 +16,7 @@ import { compactMenuUi } from "../../config/menuUi";
 import { GLASS_REGULAR } from "../../directives/liquidGlass";
 import { localizeError } from "../../utils/appError";
 import { usesSavedCredentials } from "../../utils/authentication";
+import { isLocalSession } from "../../utils/sessionKind";
 import { resolvedAppearance } from "../../utils/appearanceMode";
 import {
   TERMINAL_FONTS,
@@ -86,9 +87,13 @@ const {
 
 const activeSession = computed(() => sessionStore.activeSession);
 const isProductionSession = computed(() => profileStore.isProductionProfile(activeSession.value?.profileId));
+// 本地终端：没有远程文件面板和主机概览，本机文件用系统自己的资源管理器
+const isLocalTerminal = computed(() => isLocalSession(activeSession.value));
 // 沉浸时文件区整个不渲染，splitpanes 才会把高度全部让给终端
-const showFilePane = computed(() => settingsStore.showFileExplorer && !uiStore.isWorkspaceImmersive);
-const showMonitorPane = computed(() => settingsStore.showMonitorSidebar && !uiStore.isWorkspaceImmersive);
+const showFilePane = computed(() => settingsStore.showFileExplorer && !uiStore.isWorkspaceImmersive
+  && !isLocalTerminal.value);
+const showMonitorPane = computed(() => settingsStore.showMonitorSidebar && !uiStore.isWorkspaceImmersive
+  && !isLocalTerminal.value);
 const isAppearanceOpen = ref(false);
 const isSnippetsOpen = ref(false);
 const hoveredThemeId = ref(null);
@@ -274,24 +279,29 @@ function focusActiveInput() {
   focusTerminal();
 }
 
+// 本地终端没有左栏和文件面板，这两个开关点了也没反应，干脆不放
+const panelActions = computed(() => (isLocalTerminal.value ? [] : [
+  {
+    id: "sidebar",
+    icon: "i-lucide-panel-left",
+    tooltip: t(showMonitorPane.value ? "terminal.hideSidebar" : "terminal.showSidebar"),
+    active: showMonitorPane.value,
+    run: () => togglePanel(settingsStore.showMonitorSidebar, settingsStore.toggleMonitorSidebar),
+  },
+  {
+    id: "files",
+    icon: "i-lucide-panel-bottom",
+    tooltip: t(showFilePane.value ? "terminal.hideFilePanel" : "terminal.showFilePanel"),
+    active: showFilePane.value,
+    run: () => togglePanel(settingsStore.showFileExplorer, settingsStore.toggleFileExplorer),
+  },
+]));
+
 const toolbarGroups = computed(() => [
   {
     id: "layout",
     actions: [
-      {
-        id: "sidebar",
-        icon: "i-lucide-panel-left",
-        tooltip: t(showMonitorPane.value ? "terminal.hideSidebar" : "terminal.showSidebar"),
-        active: showMonitorPane.value,
-        run: () => togglePanel(settingsStore.showMonitorSidebar, settingsStore.toggleMonitorSidebar),
-      },
-      {
-        id: "files",
-        icon: "i-lucide-panel-bottom",
-        tooltip: t(showFilePane.value ? "terminal.hideFilePanel" : "terminal.showFilePanel"),
-        active: showFilePane.value,
-        run: () => togglePanel(settingsStore.showFileExplorer, settingsStore.toggleFileExplorer),
-      },
+      ...panelActions.value,
       {
         id: "immersive",
         icon: uiStore.isWorkspaceImmersive ? "i-lucide-minimize" : "i-lucide-maximize",
@@ -340,7 +350,7 @@ const toolbarGroups = computed(() => [
       {
         id: "reconnect",
         icon: "i-lucide-rotate-cw",
-        tooltip: t("terminal.reconnect"),
+        tooltip: t(isLocalTerminal.value ? "localTerminal.restart" : "terminal.reconnect"),
         run: reconnectTerminal,
       },
     ],

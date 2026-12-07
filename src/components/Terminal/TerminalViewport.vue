@@ -27,6 +27,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSnippetStore } from "../../stores/snippetStore";
 import { useUiStore } from "../../stores/uiStore";
+import { isLocalSession } from "../../utils/sessionKind";
 
 const props = defineProps({
   sessionId: { type: String, required: true },
@@ -58,6 +59,8 @@ const session = computed(() => sessionStore.findSession(props.sessionId));
 // 后台终端仍需向原会话回复光标/设备查询；不能因不可见而关闭整个输入通道。
 const canSendData = computed(() => session.value?.status === "connected"
   && session.value.terminalRevision === props.revision);
+// 本地还是 SSH 在会话创建时就定了，不会变
+const isLocal = isLocalSession(session.value);
 const viewportRoot = ref(null);
 const terminalMount = ref(null);
 // 悬停在路径 / 端口上时的提示：{ text, x, y }，相对终端区域
@@ -116,20 +119,23 @@ onMounted(() => {
   terminal.unicode.activeVersion = "11";
   terminal.loadAddon(new WebLinksAddon(openTerminalLink));
   terminal.open(terminalMount.value);
-  linkProvider = registerTerminalLinks(terminal, {
-    activate: activateLink,
-    hover: showLinkHint,
-    leave: () => { linkHint.value = null; },
-  });
-  // 终端目录跟着这个终端实例走：重连会换一个新终端，旧的目录记录随之作废
-  terminalCwd = createTerminalCwd(terminal, {
-    loginUser: session.value?.username ?? null,
-    resolveLoginHome: () => resolveRemoteHome(props.sessionId),
-    onChange: (cwd, { navigate }) => sessionStore.updateTerminalCwd(props.sessionId, props.revision, cwd, { navigate }),
-  });
+  // 路径链接和终端目录都靠 SFTP 去服务器上查，只有 SSH 会话用得上；本地终端里的网址照常能点
+  if (!isLocal) {
+    linkProvider = registerTerminalLinks(terminal, {
+      activate: activateLink,
+      hover: showLinkHint,
+      leave: () => { linkHint.value = null; },
+    });
+    // 终端目录跟着这个终端实例走：重连会换一个新终端，旧的目录记录随之作废
+    terminalCwd = createTerminalCwd(terminal, {
+      loginUser: session.value?.username ?? null,
+      resolveLoginHome: () => resolveRemoteHome(props.sessionId),
+      onChange: (cwd, { navigate }) => sessionStore.updateTerminalCwd(props.sessionId, props.revision, cwd, { navigate }),
+    });
+  }
   commandMarks = createCommandMarks(terminal, {
     onCommand: handleCommand,
-    onPrompt: (prompt) => terminalCwd.handlePrompt(prompt),
+    onPrompt: (prompt) => terminalCwd?.handlePrompt(prompt),
     knownUsers: () => [session.value?.username].filter(Boolean),
   });
   commandMarks.setTheme(props.theme);
@@ -280,6 +286,7 @@ function focus() {
 
 function handleTerminalKey(event) {
   if (!props.active) return false;
+  if (event.type === "keydown" && handleExitedShellKey(event)) return false;
   if (event.type === "keydown") commandMarks.noteKeystroke();
   if (event.type === "keydown" && acceptSuggestion(event)) return false;
   if (event.type === "keydown" && guardEnter(event)) return false;
@@ -303,6 +310,23 @@ function handleTerminalKey(event) {
   }
   // 保留浏览器的原生 paste 事件，交给 xterm 处理 bracketed paste。
   return key !== "v";
+}
+
+// 本地 shell 非正常退出后标签还留着：回车重启、Ctrl+D 关掉，和 Windows Terminal 的习惯一致。
+// 这时终端已经不收输入，按键只能在这里接住
+function handleExitedShellKey(event) {
+  const current = session.value;
+  if (!isLocal || current?.status !== "closed" || current.lastDisconnectReason !== "exited") return false;
+  if (event.altKey || event.metaKey || event.shiftKey) return false;
+  if (!event.ctrlKey && event.key === "Enter") {
+    sessionStore.reconnectSession(props.sessionId);
+  } else if (event.ctrlKey && event.key.toLowerCase() === "d") {
+    sessionStore.closeSession(props.sessionId);
+  } else {
+    return false;
+  }
+  event.preventDefault();
+  return true;
 }
 
 // → / End 采纳联想：补上的那截走 terminal.input，和用户亲手键入走同一条路发给服务器
@@ -392,7 +416,7 @@ function capturesRightClick(event) {
 
 // 关掉联想时也不记历史：用户关掉它，多半就是不希望本机留下命令记录
 function handleCommand(command) {
-  terminalCwd.handleCommand(command);
+  terminalCwd?.handleCommand(command);
   if (settingsStore.commandSuggestions) recordCommand(session.value?.profileId ?? null, command);
 }
 
