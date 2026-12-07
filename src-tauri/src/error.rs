@@ -161,6 +161,9 @@ pub mod codes {
     pub const SSH_RESOLVE_FAILED: &str = "ssh.resolveFailed";
     pub const SSH_DISCONNECTED: &str = "ssh.disconnected";
 
+    pub const LOCAL_SHELL_NOT_FOUND: &str = "localShell.notFound";
+    pub const LOCAL_SHELL_SPAWN_FAILED: &str = "localShell.spawnFailed";
+
     pub const IO_FAILED: &str = "io.failed";
     pub const INTERNAL_LOCK_POISONED: &str = "internal.lockPoisoned";
 }
@@ -224,6 +227,24 @@ pub fn remote_target_exists(path: &str) -> AppError {
         format!("Remote target already exists: {path}"),
     )
     .with("path", path)
+}
+
+// 前端只传 shell 的 id，后端重新探测后按 id 找；找不到多半是装的 shell 刚被卸载或改了位置
+pub fn local_shell_not_found(shell_id: &str) -> AppError {
+    AppError::new(
+        codes::LOCAL_SHELL_NOT_FOUND,
+        format!("Local shell {shell_id} is no longer available"),
+    )
+    .with("shell", shell_id)
+}
+
+pub fn local_shell_spawn_failed(shell_name: &str, error: impl Display) -> AppError {
+    AppError::new(
+        codes::LOCAL_SHELL_SPAWN_FAILED,
+        format!("Failed to start {shell_name}: {error}"),
+    )
+    .with("shell", shell_name)
+    .with("detail", error)
 }
 
 pub fn lock_poisoned() -> AppError {

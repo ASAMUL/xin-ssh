@@ -2,6 +2,7 @@ mod background;
 mod clipboard;
 mod credentials;
 mod error;
+mod local_terminal;
 mod models;
 mod remote_exec;
 mod sftp;
@@ -16,6 +17,7 @@ pub fn run() {
         .manage(ssh::registry::TerminalRegistry::default())
         .manage(ssh::tunnel::TunnelRegistry::default())
         .manage(ssh::interactive::AuthenticationRegistry::default())
+        .manage(local_terminal::LocalTerminalRegistry::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -91,6 +93,11 @@ pub fn run() {
             sftp::ops::write_remote_file_bytes,
             clipboard::read_clipboard,
             clipboard::read_clipboard_image,
+            local_terminal::list_local_shells,
+            local_terminal::start_local_terminal,
+            local_terminal::send_local_terminal_input,
+            local_terminal::resize_local_terminal,
+            local_terminal::close_local_terminal,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

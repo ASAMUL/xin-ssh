@@ -41,6 +41,10 @@ tauri-plugin-clipboard-manager = "2.3.2"
 arboard = "3.6"
 # 粘贴存文件时远程路径经请求头传，前端 encodeURIComponent，这里解码
 percent-encoding = "2"
+# 本地终端：WezTerm 的伪终端库，Windows 走系统 ConPTY，Unix 走 openpty，不自己碰平台 API
+portable-pty = "0.9.0"
+# 探测本机 shell 时按 PATH（含 Windows 的 PATHEXT）找 pwsh / git，规则和系统自己的查找一致
+which = "8.0.7"
 
 [profile.release]
 codegen-units = 4
@@ -48,3 +52,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[target."cfg(windows)".dependencies]
+# 读 WSL 发行版和 Git for Windows 的安装位置。依赖树里已经有这个版本，不多编译一份；
+# 读注册表而不是跑 wsl -l：后者首次调用会拉起 WSL 虚拟机，弹层要等一两秒
+winreg = "0.55"
