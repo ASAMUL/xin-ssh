@@ -4,7 +4,6 @@ import { Pane, Splitpanes } from "splitpanes";
 import ConnectionForm from "../ConnectionManager/ConnectionForm.vue";
 import ContainerLogWindow from "../ContainerLogs/ContainerLogWindow.vue";
 import RemoteFileEditor from "../FileEditor/RemoteFileEditor.vue";
-import SessionTabs from "../SessionTabs.vue";
 import SettingsPanel from "../Settings/SettingsPanel.vue";
 import TerminalGuardDialog from "../Terminal/TerminalGuardDialog.vue";
 import TerminalWorkspace from "../Terminal/TerminalWorkspace.vue";
@@ -12,17 +11,14 @@ import TunnelPanel from "../Tunnels/TunnelPanel.vue";
 import HomeDashboard from "../Home/HomeDashboard.vue";
 import HostMonitorSidebar from "./HostMonitorSidebar.vue";
 import WorkspaceStatusBar from "./WorkspaceStatusBar.vue";
-import { GLASS_REGULAR } from "../../directives/liquidGlass";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useUiStore } from "../../stores/uiStore";
 import { isLocalSession } from "../../utils/sessionKind";
-import { useWorkspaceNavigationLock } from "../../composables/useWorkspaceNavigationLock";
 
 const sessionStore = useSessionStore();
 const settingsStore = useSettingsStore();
 const uiStore = useUiStore();
-const navigationLocked = useWorkspaceNavigationLock();
 
 const hasActiveSession = computed(() => Boolean(sessionStore.activeSession));
 // 沉浸时概览栏整个不渲染（不是只隐藏），splitpanes 才会把宽度全部让给终端；
@@ -41,49 +37,39 @@ function persistMonitorPaneSize(event) {
 
 <template>
   <section class="workspace-layout" :class="{ 'connection-hub-layout': !hasActiveSession }">
-    <div
-      v-if="sessionStore.sessions.length"
-      v-show="hasActiveSession"
-      class="workspace-stage"
-      :class="{ immersive: uiStore.isWorkspaceImmersive }"
-    >
-      <div v-if="!uiStore.isWorkspaceImmersive" class="workspace-session-bar">
-        <SessionTabs
-          v-liquid-glass="GLASS_REGULAR"
-          class="liquid-glass liquid-glass--regular"
-          :sessions="sessionStore.sessions"
-          :active-session-id="sessionStore.activeSessionId"
-          :disabled="navigationLocked"
-          @select="sessionStore.selectSession"
-          @close="sessionStore.closeSession"
-          @move="({ id, beforeId }) => sessionStore.moveSession(id, beforeId)"
-          @dragging="uiStore.setDraggingSessionTab"
-        />
+    <Transition name="view-switch">
+      <div
+        v-if="sessionStore.sessions.length"
+        v-show="hasActiveSession"
+        class="workspace-stage"
+        :class="{ immersive: uiStore.isWorkspaceImmersive }"
+      >
+        <Splitpanes class="xin-split workspace-split" @resized="persistMonitorPaneSize">
+          <Pane
+            v-if="showMonitor"
+            key="monitor"
+            :size="settingsStore.monitorPaneSize"
+            min-size="14"
+            max-size="44"
+          >
+            <HostMonitorSidebar />
+          </Pane>
+          <Pane key="terminal" :size="showMonitor ? 100 - settingsStore.monitorPaneSize : 100">
+            <TerminalWorkspace />
+          </Pane>
+        </Splitpanes>
+
+        <WorkspaceStatusBar v-if="!uiStore.isWorkspaceImmersive" />
       </div>
-
-      <Splitpanes class="xin-split workspace-split" @resized="persistMonitorPaneSize">
-        <Pane
-          v-if="showMonitor"
-          key="monitor"
-          :size="settingsStore.monitorPaneSize"
-          min-size="14"
-          max-size="44"
-        >
-          <HostMonitorSidebar />
-        </Pane>
-        <Pane key="terminal" :size="showMonitor ? 100 - settingsStore.monitorPaneSize : 100">
-          <TerminalWorkspace />
-        </Pane>
-      </Splitpanes>
-
-      <WorkspaceStatusBar v-if="!uiStore.isWorkspaceImmersive" />
-    </div>
+    </Transition>
 
     <!-- 首页常驻、只切显隐：用 v-if 的话每次从工作区点回「连接」都要重建整页卡片、
          重算样式布局、重新生成玻璃的位移图，切换时能卡上半秒 -->
-    <section v-show="!hasActiveSession" class="workspace-main">
-      <HomeDashboard />
-    </section>
+    <Transition name="view-switch">
+      <section v-show="!hasActiveSession" class="workspace-main">
+        <HomeDashboard />
+      </section>
+    </Transition>
 
     <ConnectionForm
       v-if="uiStore.isConnectionFormOpen"

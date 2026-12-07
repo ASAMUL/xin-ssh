@@ -1,8 +1,8 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import QuickConnectMenu from "./AppShell/QuickConnectMenu.vue";
-import OsIconTile from "./ConnectionManager/OsIconTile.vue";
+import { GLASS_CLEAR, stretchIndicator } from "../directives/liquidGlass";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
 import { resolveProfileOsIcon } from "../config/osIcons";
@@ -21,11 +21,17 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["select", "close", "move", "dragging"]);
+const emit = defineEmits(["select-hub", "select", "close", "move", "dragging"]);
 const { t } = useI18n();
 const profileStore = useProfileStore();
 
-// 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开；本地终端挂 shell 的标
+const isHubActive = computed(() => !props.activeSessionId);
+const isFirstSessionActive = computed(() => Boolean(props.sessions.length && props.sessions[0].id === props.activeSessionId));
+const activeSession = computed(() => props.sessions.find((session) => session.id === props.activeSessionId) ?? null);
+const isActiveProduction = computed(() => Boolean(activeSession.value && profileStore.isProductionProfile(activeSession.value.profileId)));
+
+// 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开；本地终端挂 shell 的标。
+// 两个 resolve 找不到都会退回通用图标，这里不用再兜底
 const osIcons = computed(() => Object.fromEntries(
   props.sessions.map((session) => [
     session.id,
@@ -35,12 +41,38 @@ const osIcons = computed(() => Object.fromEntries(
   ]),
 ));
 
+const navRef = ref(null);
+const hubRef = ref(null);
 const stripRef = ref(null);
 const fadeStart = ref(false);
 const fadeEnd = ref(false);
 const isDragging = ref(false);
 const sortingDisabled = computed(() => props.disabled || props.sessions.some((session) => session.isClosing));
+
+// 共享的樱色玻璃水滴几何状态：挂在 .session-tabs 上，在固定首签「连接」与所有会话标签之间弹簧滑动
+const indicator = reactive({
+  ready: false,
+  animate: false,
+  x: 0,
+  width: 0,
+  clipLeft: 0,
+  clipRight: 0,
+  hidden: false,
+});
+
+const indicatorStyle = computed(() => {
+  const style = {
+    translate: `${indicator.x}px 0`,
+    width: `${indicator.width}px`,
+  };
+  if (indicator.clipLeft > 0 || indicator.clipRight > 0) {
+    style.clipPath = `inset(-4px ${indicator.clipRight}px -4px ${indicator.clipLeft}px round 999px)`;
+  }
+  return style;
+});
+
 let resizeObserver = null;
+let indicatorFrame = 0;
 
 useSortableList(stripRef, {
   direction: "horizontal",
@@ -57,6 +89,7 @@ useSortableList(stripRef, {
 function setDragging(dragging) {
   isDragging.value = dragging;
   emit("dragging", dragging);
+  if (!dragging) nextTick(() => syncIndicator({ animate: false }));
 }
 
 // 会话绝大多数时候都是已连接，常亮的绿点不带新信息；只在出状况时挂角标，异常才显眼
@@ -72,6 +105,10 @@ function tabLabel(session) {
 function statusText(session) {
   if (isLocalSession(session) && session.status === "closed") return t("localTerminal.statusExited");
   return t(`monitor.status.${session.status}`);
+}
+
+function selectHub() {
+  if (!props.disabled && !isDragging.value && props.activeSessionId) emit("select-hub");
 }
 
 function selectSessionTab(session) {
@@ -100,6 +137,7 @@ async function moveSessionTab(sessionId, offset) {
   const tab = [...(stripRef.value?.children ?? [])].find((element) => element.dataset.sortId === sessionId);
   tab?.querySelector(".session-tab-main")?.focus({ preventScroll: true });
   tab?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  syncIndicator({ animate: false });
 }
 
 // 拖动手柄不增加可见按钮；菜单提供同样的排序操作，标签两端明确禁用无效方向。
@@ -122,119 +160,274 @@ function tabMenuItems(session) {
   ];
 }
 
+// Windows 鼠标滚轮默认竖向滚动，悬停在溢出的顶栏标签条上时转成横向滚动，不用按住 Shift
+function handleStripWheel(event) {
+  const strip = stripRef.value;
+  if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  event.preventDefault();
+  strip.scrollLeft += event.deltaY;
+}
+
 // 标签溢出时两端渐隐，提示还能横向滚动
 function updateOverflowFades() {
   const strip = stripRef.value;
-  if (!strip) return;
+  if (!strip) {
+    fadeStart.value = false;
+    fadeEnd.value = false;
+    return;
+  }
 
   fadeStart.value = strip.scrollLeft > 2;
   fadeEnd.value = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2;
 }
 
+// 用 offsetLeft / offsetWidth 计算水滴落点，避免新标签入场缩放（transform）或按下回弹污染几何测量；
+// 处于滚动标签区时按滚动窗口裁剪水滴，防止横向滚动把水滴叠到固定的「连接」首签上面
+function syncIndicator({ animate = false, stretch = false } = {}) {
+  const nav = navRef.value;
+  if (!nav) return;
+
+  if (isHubActive.value) {
+    const hub = hubRef.value;
+    if (!hub) return;
+    const nextX = hub.offsetLeft;
+    const nextWidth = hub.offsetWidth;
+    if (!animate && indicator.ready && nextX === indicator.x && nextWidth === indicator.width
+      && indicator.clipLeft === 0 && indicator.clipRight === 0 && !indicator.hidden) {
+      return;
+    }
+    indicator.animate = animate && indicator.ready;
+    indicator.x = nextX;
+    indicator.width = nextWidth;
+    indicator.clipLeft = 0;
+    indicator.clipRight = 0;
+    indicator.hidden = false;
+    indicator.ready = true;
+    if (stretch) stretchIndicator(nav);
+    return;
+  }
+
+  const strip = stripRef.value;
+  const activeTab = strip?.querySelector('[data-active="true"]');
+  if (!strip || !activeTab) return;
+
+  const x = strip.offsetLeft + activeTab.offsetLeft - strip.scrollLeft;
+  const width = activeTab.offsetWidth;
+  // .tabs-strip 四周负外边距 4px + 内边距 4px 给投影留余地，真实可视边界向内缩回 4px
+  const visibleLeft = strip.offsetLeft + 4;
+  const visibleRight = strip.offsetLeft + strip.clientWidth - 4;
+  const clipLeft = animate ? 0 : Math.max(0, visibleLeft - x);
+  const clipRight = animate ? 0 : Math.max(0, x + width - visibleRight);
+  const hidden = !animate && clipLeft + clipRight >= width;
+
+  // 新开标签导致外框变宽触发 ResizeObserver 时，如果目标位置没变就不打断正在播放的弹簧滑动
+  if (!animate && indicator.ready && x === indicator.x && width === indicator.width
+    && clipLeft === indicator.clipLeft && clipRight === indicator.clipRight && hidden === indicator.hidden) {
+    return;
+  }
+
+  indicator.animate = animate && indicator.ready;
+  indicator.x = x;
+  indicator.width = width;
+  indicator.clipLeft = clipLeft;
+  indicator.clipRight = clipRight;
+  indicator.hidden = hidden;
+  indicator.ready = true;
+  if (stretch) stretchIndicator(nav);
+}
+
+function handleStripScroll() {
+  updateOverflowFades();
+  if (!isHubActive.value && !isDragging.value) {
+    syncIndicator({ animate: false });
+  }
+}
+
+// 切到视口外的标签时先把滚动位置一步对齐，再让水滴直接滑向最终位置，避免滚动动画和弹簧滑块互相打架。
+// 对齐后标签停在离边缘 scroll-padding 的地方（见 session-tabs.css）：要是贴着边，下一帧的 scroll 事件
+// 会算出一截裁剪，和刚设好的不一样，syncIndicator 就会把正在播的弹簧当场停掉
 function scrollActiveTabIntoView() {
   if (!props.activeSessionId || !stripRef.value) return;
-
   const activeTab = stripRef.value.querySelector('[data-active="true"]');
-  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-  activeTab?.scrollIntoView({ inline: "nearest", block: "nearest", behavior });
+  activeTab?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "instant" });
+}
+
+// 水滴的落点和宽度要跟着三样东西走：胶囊外框（窗口缩放）、标签条（开关标签）、当前标签自身——
+// 标签条溢出以后外框就不再变了，可当前标签照样会变宽变窄（标成生产机多出徽标、字体晚加载完）。
+// 当前标签一换就得重新挂，所以每次都清空重挂；重挂时每个目标会先回调一次，落点没变的那次直接返回
+function observeLayout() {
+  resizeObserver ??= new ResizeObserver(() => {
+    updateOverflowFades();
+    cancelAnimationFrame(indicatorFrame);
+    indicatorFrame = requestAnimationFrame(() => syncIndicator({ animate: false }));
+  });
+  resizeObserver.disconnect();
+  const activeTab = stripRef.value?.querySelector('[data-active="true"]');
+  for (const element of [navRef.value, stripRef.value, activeTab]) {
+    if (element) resizeObserver.observe(element);
+  }
 }
 
 onMounted(() => {
-  updateOverflowFades();
   scrollActiveTabIntoView();
-  resizeObserver = new ResizeObserver(updateOverflowFades);
-  if (stripRef.value) {
-    resizeObserver.observe(stripRef.value);
-  }
+  updateOverflowFades();
+  syncIndicator({ animate: false });
+  observeLayout();
 });
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(indicatorFrame);
   resizeObserver?.disconnect();
   setDragging(false);
 });
 
 watch(
-  () => [props.sessions.map((session) => session.id).join(","), props.activeSessionId],
-  async ([, activeId], previous = []) => {
-    // 没有当前会话 = 切回了连接首页，标签条跟着工作区一起被隐藏；这时去量滚动宽度
-    // 会逼浏览器在切页那一刻提前整页重排，回到工作区时 activeId 变化还会再量一次
-    if (!activeId) return;
+  () => [
+    props.sessions.map((session) => `${session.id}:${session.name}`).join(","),
+    props.activeSessionId ?? "",
+  ],
+  async ([, nextActive], [, prevActive] = ["", ""]) => {
     await nextTick();
-    if (activeId !== previous[1]) scrollActiveTabIntoView();
+    observeLayout();
+    const activeChanged = nextActive !== prevActive;
+    if (activeChanged && nextActive) scrollActiveTabIntoView();
     updateOverflowFades();
+    syncIndicator({ animate: activeChanged, stretch: activeChanged });
   },
 );
 </script>
 
 <template>
-  <nav class="session-tabs" :aria-label="t('workspace.openSessions')">
-    <div
-      ref="stripRef"
-      class="tabs-strip"
-      :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd, 'is-dragging': isDragging }"
-      @scroll.passive="updateOverflowFades"
+  <!-- 固定首签「连接」与会话标签共处一颗透明玻璃胶囊，切换首页与工作区时樱色水滴直接在轨道上弹簧滑动 -->
+  <div class="session-tabs-group" @mousedown.stop>
+    <nav
+      ref="navRef"
+      v-liquid-glass="GLASS_CLEAR"
+      class="session-tabs liquid-glass liquid-glass--clear"
+      :class="{ 'is-dragging': isDragging }"
+      :aria-label="t('workspace.openSessions')"
     >
-      <TransitionGroup name="tab">
-        <div
-          v-for="session in sessions"
-          :key="session.id"
-          class="session-tab"
-          :class="{
-            active: session.id === activeSessionId,
-            closing: session.isClosing,
-            production: profileStore.isProductionProfile(session.profileId),
-          }"
-          :data-active="session.id === activeSessionId || null"
-          :data-sort-id="session.id"
-          :aria-busy="session.isClosing"
-          @mousedown="handleTabMouseDown"
-          @auxclick.middle.stop.prevent="closeSessionTab(session)"
-        >
-          <UContextMenu :items="tabMenuItems(session)" :disabled="disabled || session.isClosing || isDragging" size="xs">
-            <div class="session-tab-content">
-              <button
-                type="button"
-                class="session-tab-main"
-                :disabled="disabled || session.isClosing"
-                :aria-label="tabLabel(session)"
-                :aria-pressed="session.id === activeSessionId"
-                :title="tabLabel(session)"
-                @click.stop="selectSessionTab(session)"
-                @keydown.ctrl.shift.left.exact.stop.prevent="moveSessionTab(session.id, -1)"
-                @keydown.ctrl.shift.right.exact.stop.prevent="moveSessionTab(session.id, 1)"
-              >
-                <span class="tab-icon">
-                  <OsIconTile
-                    class="tab-os-icon"
-                    :class="{ notched: hasStatusAlert(session) }"
-                    :icon="osIcons[session.id]"
-                    :size="20"
-                  />
-                  <span v-if="hasStatusAlert(session)" class="tab-status" :class="session.status"></span>
-                </span>
-                <span class="tab-title">{{ session.name }}</span>
-                <span v-if="profileStore.isProductionProfile(session.profileId)" class="production-badge">
-                  {{ t("profile.productionBadge") }}
-                </span>
-              </button>
-              <UButton
-                color="neutral" variant="ghost" size="xs" square icon="i-lucide-x"
-                class="tab-close"
-                :ui="{ leadingIcon: 'size-3.5' }"
-                :disabled="disabled || session.isClosing"
-                :loading="session.isClosing"
-                :aria-label="t('terminal.closeSession')"
-                :title="t('terminal.closeSession')"
-                @click.stop="closeSessionTab(session)"
-              />
-            </div>
-          </UContextMenu>
-        </div>
-      </TransitionGroup>
-    </div>
+      <span
+        class="tab-indicator"
+        data-slot="indicator"
+        :class="{
+          ready: indicator.ready,
+          animate: indicator.animate,
+          hidden: indicator.hidden,
+          production: isActiveProduction,
+        }"
+        :style="indicatorStyle"
+        aria-hidden="true"
+      ></span>
 
-    <QuickConnectMenu :disabled="disabled || isDragging" />
-  </nav>
+      <button
+        ref="hubRef"
+        type="button"
+        class="session-hub-tab"
+        :class="{ active: isHubActive }"
+        :disabled="disabled"
+        :aria-pressed="isHubActive"
+        :aria-label="t('workspace.connectionHub')"
+        :title="t('workspace.connectionHub')"
+        @click.stop="selectHub"
+      >
+        <UIcon name="i-lucide-monitor" class="hub-tab-icon" />
+        <span class="tab-title">{{ t("workspace.connectionHub") }}</span>
+      </button>
+
+      <span
+        v-if="sessions.length"
+        class="hub-divider"
+        :class="{ hidden: isHubActive || isFirstSessionActive || isDragging }"
+        aria-hidden="true"
+      ></span>
+
+      <div
+        v-if="sessions.length"
+        ref="stripRef"
+        class="tabs-strip"
+        :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd, 'is-dragging': isDragging }"
+        @scroll.passive="handleStripScroll"
+        @wheel="handleStripWheel"
+      >
+        <TransitionGroup name="tab">
+          <div
+            v-for="session in sessions"
+            :key="session.id"
+            class="session-tab"
+            :class="{
+              active: session.id === activeSessionId,
+              closing: session.isClosing,
+              production: profileStore.isProductionProfile(session.profileId),
+            }"
+            :data-active="session.id === activeSessionId || null"
+            :data-sort-id="session.id"
+            :aria-busy="session.isClosing"
+            @mousedown="handleTabMouseDown"
+            @auxclick.middle.stop.prevent="closeSessionTab(session)"
+          >
+            <UContextMenu :items="tabMenuItems(session)" :disabled="disabled || session.isClosing || isDragging" size="xs">
+              <div class="session-tab-content">
+                <button
+                  type="button"
+                  class="session-tab-main"
+                  :disabled="disabled || session.isClosing"
+                  :aria-label="tabLabel(session)"
+                  :aria-pressed="session.id === activeSessionId"
+                  :title="tabLabel(session)"
+                  @click.stop="selectSessionTab(session)"
+                  @keydown.ctrl.shift.left.exact.stop.prevent="moveSessionTab(session.id, -1)"
+                  @keydown.ctrl.shift.right.exact.stop.prevent="moveSessionTab(session.id, 1)"
+                >
+                  <span class="tab-icon" :class="{ mono: osIcons[session.id]?.mono }" aria-hidden="true">
+                    <UIcon
+                      class="tab-os-glyph"
+                      :class="{ notched: hasStatusAlert(session) }"
+                      :name="osIcons[session.id]?.icon"
+                    />
+                    <span v-if="hasStatusAlert(session)" class="tab-status" :class="session.status"></span>
+                  </span>
+                  <span class="tab-title">{{ session.name }}</span>
+                  <span v-if="profileStore.isProductionProfile(session.profileId)" class="production-badge">
+                    {{ t("profile.productionBadge") }}
+                  </span>
+                </button>
+                <UButton
+                  color="neutral" variant="ghost" size="xs" square icon="i-lucide-x"
+                  class="tab-close"
+                  :ui="{ leadingIcon: 'size-3.5' }"
+                  :disabled="disabled || session.isClosing"
+                  :loading="session.isClosing"
+                  :aria-label="t('terminal.closeSession')"
+                  :title="t('terminal.closeSession')"
+                  @click.stop="closeSessionTab(session)"
+                />
+              </div>
+            </UContextMenu>
+          </div>
+        </TransitionGroup>
+      </div>
+    </nav>
+
+    <QuickConnectMenu :disabled="disabled || isDragging">
+      <template #default="{ open, disabled: triggerDisabled }">
+        <UButton
+          v-liquid-glass="GLASS_CLEAR"
+          class="session-add-button liquid-glass liquid-glass--clear"
+          :class="{ open }"
+          color="neutral"
+          variant="ghost"
+          size="lg"
+          square
+          icon="i-lucide-plus"
+          :disabled="triggerDisabled"
+          :aria-label="t('quickConnect.open')"
+          :title="t('quickConnect.open')"
+        />
+      </template>
+    </QuickConnectMenu>
+  </div>
 </template>
 
 <style scoped src="../assets/css/session-tabs.css"></style>

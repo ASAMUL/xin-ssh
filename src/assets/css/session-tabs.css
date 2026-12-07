@@ -1,79 +1,158 @@
-/* 外壳是常规档的液态玻璃（WorkspaceShell 上挂 .liquid-glass--regular + v-liquid-glass，材质见 liquid-glass.css），
-   这里只管里面的排布：会话标签 | 加号，加号紧跟最后一个标签（Chrome 模式） */
-/* 不用全圆胶囊：它下方是 16px 圆角的面板、底部是 14px 的状态栏，
-   只有它两头是半圆会像一颗浮着的泡泡，和这一列的圆角矩形对不上 */
-.session-tabs {
+/* 顶栏正中的统一导航胶囊：固定首签「连接」+ 可滚动会话标签 + 独立圆形「+」玻璃钮。
+   首页与工作区共享同一颗胶囊，樱色水滴直接在「连接」与各会话之间弹簧滑动，不瞬移、不跳行。 */
+.session-tabs-group {
   min-width: 0;
   max-width: 100%;
-  height: 42px;
-  display: inline-grid;
-  grid-template-columns: minmax(0, max-content) auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-tabs {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 46px;
+  display: flex;
   align-items: center;
   gap: 4px;
   overflow: hidden;
   padding: 4px;
-  border-radius: 14px;
+  border-radius: 999px;
 }
 
-/* 同心圆角：外框 14px 减去 4px 内边距，内外两条弧线才平行 */
-.session-tab {
-  height: 34px;
+/* 共享的液态樱色水滴：独立用 translate + width 过渡，让 stretchIndicator 叠上去的 scale 缩放不打架；
+   外投影收紧在 4px 范围内，避免被外框圆角裁出硬边 */
+.tab-indicator {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  z-index: 0;
+  height: 38px;
   border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--xin-text-muted);
+  border-radius: 999px;
+  background: var(--lg-droplet-rose);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    inset 0 0 0 1px rgb(var(--xin-accent-rgb) / 0.1),
+    0 1px 3px rgb(var(--xin-shadow-rgb) / 0.1);
+  opacity: 0;
+  pointer-events: none;
+  will-change: translate, width;
+}
+
+.dark .tab-indicator {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 1px 3px rgb(0 0 0 / 0.42);
+}
+
+.tab-indicator.ready {
+  opacity: 1;
+}
+
+.tab-indicator.animate {
   transition:
-    background 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease,
-    transform 240ms cubic-bezier(0.32, 0.72, 0.24, 1);
+    translate 420ms var(--lg-spring),
+    width 420ms var(--lg-spring),
+    border-color 180ms ease,
+    opacity 140ms ease;
 }
 
-.session-tab:hover {
-  color: var(--xin-text);
-  background: rgb(var(--xin-fill-rgb) / 0.42);
+.tab-indicator.production {
+  border-color: rgb(var(--xin-danger-rgb) / 0.45);
 }
 
-/* 选中的标签是胶囊里一颗透明的玻璃水滴（不用樱色：顶栏和首页的樱色水滴表示「去哪一页」，
-   这里只是「看哪台机器」，用中性的那颗区分层级）。外壳已经在折射，水滴自己不再叠 backdrop 模糊。 */
-.session-tab.active {
-  color: var(--xin-text);
-  border-color: transparent;
-  background: var(--lg-droplet-clear);
-  box-shadow: var(--lg-droplet-clear-shadow);
-}
-
-/* 生产机的标签：一圈细红边。选中时水滴照旧，红边也留着——切到它的那一刻最需要知道这是生产机 */
-.session-tab.production,
-.session-tab.production.active {
-  border-color: rgb(var(--xin-danger-rgb) / 0.42);
-}
-
-/* 按下去要有回弹，这是 iOS 手感里最省事也最像的一处 */
-.session-tab:active {
-  transform: scale(0.97);
+.tab-indicator.hidden,
+.session-tabs.is-dragging .tab-indicator {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .session-tab:active {
-    transform: none;
+  .tab-indicator.animate {
+    transition: none;
   }
 }
 
-/* 标签条要横向滚动，滚动容器会把选中水滴溢出的投影切成一块直角的灰（右边和底边各一道硬边）。
-   四周各撑出 4px 再用负外边距收回去，投影就有地方落；左右 4px 正好是它和加号之间的间距，不会压到加号 */
+/* 固定首签「连接」：永远钉在胶囊最左、不随会话滚动、不参与拖拽排序，随时一键回首页 */
+.session-hub-tab {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 15px 0 13px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xin-text-body);
+  user-select: none;
+  transition:
+    background 160ms ease,
+    color 180ms ease,
+    transform 240ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+.session-hub-tab:hover:not(.active):not(:disabled) {
+  color: var(--xin-text);
+  background: rgb(var(--xin-neutral-rgb) / 0.14);
+}
+
+.session-hub-tab.active {
+  color: var(--lg-droplet-rose-text);
+}
+
+.session-hub-tab:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.hub-tab-icon,
+.session-hub-tab :deep(svg) {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+/* 固定首签与可滚动会话区之间的微分隔线：两侧有选中水滴、悬停首签或拖拽时自动隐去 */
+.hub-divider {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 1px;
+  height: 16px;
+  border-radius: 1px;
+  background: rgb(var(--xin-ink-rgb) / 0.14);
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.hub-divider.hidden,
+.session-hub-tab:hover + .hub-divider,
+.hub-divider:has(+ .tabs-strip .session-tab:first-child:hover) {
+  opacity: 0;
+}
+
+/* 标签条要横向滚动，滚动容器会把选中水滴溢出的投影切成直角硬边。
+   四周撑出 4px 再用负外边距收回去，投影就有地方落；同时保持 4px 的外框内边距不变 */
 .tabs-strip {
   position: relative;
+  z-index: 1;
   min-width: 0;
   height: calc(100% + 8px);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin: -4px;
   padding: 4px;
   overflow-x: auto;
+  /* 选中标签被滚进视野时离两端留出渐隐的宽度（28px，见下面的 mask）：
+     贴着边停的话，标签字落在渐隐里是淡的，压在它底下的水滴却不在这层 mask 里、是实的；
+     还会让水滴多出一截裁剪，把刚开始的弹簧滑动打断（见 SessionTabs.vue 的 scrollActiveTabIntoView） */
+  scroll-padding-inline: 28px;
   scrollbar-width: none;
 }
 
@@ -100,14 +179,97 @@
   );
 }
 
-/* 宽度跟着名字走，不设最小宽：最小宽会让短名字的标签尾巴空一截，标签之间的空隙就忽大忽小 */
+/* 单颗标签：46px 外框减去 4px 内边距是 38px，全圆角才和外框同心。
+   宽度跟着名字走，不设最小宽：最小宽会让短名字的标签尾巴空一截，标签之间的空隙就忽大忽小 */
 .session-tab {
+  position: relative;
   width: auto;
-  max-width: 220px;
+  max-width: 204px;
+  height: 38px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   flex: 0 0 auto;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--xin-text-body);
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 180ms ease,
+    transform 240ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+/* Safari 风格的极淡竖向分隔线：未选中标签之间保持呼吸感，
+   紧邻选中水滴、悬停项或拖拽排序时自动隐去 */
+.session-tab + .session-tab::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -2.5px;
+  width: 1px;
+  height: 15px;
+  margin-top: -7.5px;
+  border-radius: 1px;
+  background: rgb(var(--xin-ink-rgb) / 0.12);
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.session-tab.active::before,
+.session-tab.active + .session-tab::before,
+.session-tab:hover::before,
+.session-tab:hover + .session-tab::before,
+.tabs-strip.is-dragging .session-tab::before {
+  opacity: 0;
+}
+
+.session-tab:hover:not(.active) {
+  color: var(--xin-text);
+  background: rgb(var(--xin-neutral-rgb) / 0.14);
+}
+
+/* 选中用樱色水滴：标签条以前在工作区里，选中用中性水滴，和顶栏「连接 | 工作区」的樱色区分层级；
+   并进顶栏以后「连接」和会话是同一层导航，就统一成一颗樱色。
+   平时背景交给底下的共享水滴（.tab-indicator）滑过去，这里只变文字色。
+   拖拽排序时 Sortable 会挪 DOM，共享水滴量不准位置，先藏起来，由被拖的标签自己画一颗 */
+.session-tab.active {
+  color: var(--lg-droplet-rose-text);
+}
+
+.tabs-strip.is-dragging .session-tab.active {
+  background: var(--lg-droplet-rose);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    inset 0 0 0 1px rgb(var(--xin-accent-rgb) / 0.1),
+    0 1px 3px rgb(var(--xin-shadow-rgb) / 0.1);
+}
+
+.dark .tabs-strip.is-dragging .session-tab.active {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 1px 3px rgb(0 0 0 / 0.42);
+}
+
+/* 生产机的标签：一圈细红边。选中时红边也留着——切到它的那一刻最需要知道这是生产机。
+   选中态的红边画在共享水滴上（.tab-indicator.production），标签自己再画一圈的话，水滴滑走时会先露出它 */
+.session-tab.production:not(.active) {
+  border-color: rgb(var(--xin-danger-rgb) / 0.42);
+}
+
+/* 按下去要有回弹，这是 iOS 手感里最省事也最像的一处 */
+.session-tab:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-hub-tab:active:not(:disabled),
+  .session-tab:active {
+    transform: none;
+  }
 }
 
 /* 关闭按钮叠在图标上、不占位（见 .tab-close），这里只当它的定位参照 */
@@ -156,6 +318,10 @@
   opacity: 0;
 }
 
+.tab-leave-active::before {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tab-enter-active,
   .tab-move {
@@ -163,15 +329,16 @@
   }
 }
 
-/* 左内边距 6px：标签高 34、去掉 1px 边框剩 32，20px 的底座上下各留 6px；左边也留 6px，四周等距才像嵌在标签里 */
+/* 左内边距 11px：标签两头是半径 19px 的半圆，18px 的图标中心落在 20px 处，正好压在半圆圆心上，
+   图标看着是嵌在圆头里而不是挤着边 */
 .session-tab-main {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 6px;
+  gap: 7px;
+  padding: 0 14px 0 11px;
   color: inherit;
   border: 0;
   background: transparent;
@@ -179,33 +346,48 @@
   user-select: none;
 }
 
+/* 图标直接放、不套 OsIconTile 的瓷白底座：胶囊里套水滴、水滴里再套一块方砖，三层边框挤在 38px 高里太碎。
+   深色下底座又是整条里最亮的一块，会把视线从名字上抢走 */
 .tab-icon {
   position: relative;
   flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
   transition: opacity 130ms ease;
 }
 
-/* 深色下瓷白底座是整条标签栏里最亮的一块，会把视线从名字上抢走。
-   换成半透明的暗底座：彩色标照样有东西托着，Tux 的黑身子也不会融进玻璃里。
-   多挂一层 .session-tab：OsIconTile 自己的 .dark .os-icon-tile 和这里同级，同级时谁赢看样式表加载顺序 */
-.dark .session-tab .tab-os-icon {
-  color: var(--xin-text-body);
-  border-color: rgb(255 255 255 / 0.1);
-  background: rgb(255 255 255 / 0.1);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+.tab-os-glyph,
+.tab-icon :deep(svg) {
+  width: 15px;
+  height: 15px;
+  display: block;
 }
 
-/* 状态角标压在底座右下角，底座在那里挖一个缺口：玻璃底色一直在变，描边色怎么选都会有地方对不上，挖空就不用选 */
-.tab-os-icon.notched {
-  mask-image: radial-gradient(circle at calc(100% - 1.5px) calc(100% - 1.5px), transparent 5px, #000 5.5px);
+/* 单色图标（苹果 / 默认服务器）略收 1px 并继承当前标签字色，避免比旁边的彩色标显重 */
+.tab-icon.mono .tab-os-glyph,
+.tab-icon.mono :deep(svg) {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+/* 深色玻璃上 Tux 这类偏黑的彩色标加一圈极轻亮晕托底，既看得清又不用套灰方盒 */
+.dark .tab-icon:not(.mono) .tab-os-glyph,
+.dark .tab-icon:not(.mono) :deep(svg) {
+  filter: drop-shadow(0 0 1.2px rgb(255 255 255 / 0.32));
+}
+
+/* 异常状态角标压在图标右下角，挖空缺口适配任意动态壁纸，不挑描边色 */
+.tab-os-glyph.notched {
+  mask-image: radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), transparent 4.5px, #000 5px);
 }
 
 .tab-status {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
+  right: -1px;
+  bottom: -1px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -237,22 +419,23 @@
   background: var(--xin-danger);
 }
 
+/* 选中与未选中保持同一字重（620），切换标签时宽度不抖动、相邻标签不会跟着左右跳 1px */
 .tab-title {
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 640;
+  font-size: 13px;
+  font-weight: 620;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* 关闭按钮不占位，悬停时换掉图标（Safari 的做法）：常驻的话每个标签尾巴都得给它留 30px，
-   标签之间的空隙就成了内部间距的好几倍。位置和图标底座严丝合缝地重叠（左 6px、20px 见方）。
+   标签之间的空隙就成了内部间距的好几倍。位置和图标同心重叠（左 10px、20px 正圆）。
    平时用 visibility 藏起来而不只是透明：看不见的关闭键不能接住点击 */
 .tab-close {
   position: absolute;
   top: 50%;
-  left: 6px;
+  left: 10px;
   width: 20px;
   height: 20px;
   margin-top: -10px;
@@ -261,7 +444,7 @@
   place-items: center;
   color: var(--xin-text-soft);
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   opacity: 0;
   visibility: hidden;
@@ -303,21 +486,46 @@
 
 .tab-close:hover {
   color: var(--xin-text);
-  background: rgb(var(--xin-ink-rgb) / 0.09);
+  background: rgb(var(--xin-ink-rgb) / 0.1);
 }
 
 .tab-close:active {
   transform: scale(0.88);
 }
 
-@media (max-width: 980px) {
+/* 独立的圆形新建会话玻璃按钮：和首页工具栏图标按钮同尺寸（46px 正圆）、同透明玻璃材质 */
+.session-add-button {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--xin-text-body);
+}
+
+.session-add-button.open {
+  color: var(--xin-accent-strong);
+  background: var(--lg-fill-hover);
+}
+
+@media (max-width: 1040px) {
   .session-tab {
-    max-width: 168px;
+    max-width: 164px;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 780px) {
   .session-tab {
-    max-width: 140px;
+    max-width: 132px;
+  }
+
+  .session-hub-tab .tab-title {
+    display: none;
+  }
+
+  .session-hub-tab {
+    width: 38px;
+    justify-content: center;
+    padding: 0;
   }
 }

@@ -73,7 +73,7 @@ export const useSessionStore = defineStore("sessions", {
   state: () => ({
     sessions: [],
     activeSessionId: null,
-    // 回到连接页时记住离开的会话：顶栏「工作区」和首页「继续会话」都要回到这里
+    // 回到连接页时记住离开的会话：首页「继续会话」要回到这里
     lastWorkspaceSessionId: null,
     unlistenTerminal: null,
     hasRestoredSessions: false,
@@ -82,13 +82,13 @@ export const useSessionStore = defineStore("sessions", {
   getters: {
     activeSession: (state) =>
       state.sessions.find((session) => session.id === state.activeSessionId) ?? null,
-    // 上次停留的会话被关掉后退到第一个可用会话，保证「工作区」入口总有落点
+    // 上次停留的会话被关掉后退到第一个可用会话，保证「继续会话」入口总有落点
     workspaceSession: (state) => {
       const available = state.sessions.filter((session) => !session.isClosing);
       const preferredId = state.activeSessionId ?? state.lastWorkspaceSessionId;
       return available.find((session) => session.id === preferredId) ?? available[0] ?? null;
     },
-    // 正在关的不算：顶栏「工作区」的角标和首页概况要和用户眼里的标签数一致
+    // 正在关的不算：首页概况的会话数要和用户眼里的标签数一致
     openSessionCount: (state) => state.sessions.filter((session) => !session.isClosing).length,
     // profileId → 聚合状态（同一连接多个终端时取“最好”的一个），给首页/快速连接的状态点用
     statusByProfile: (state) => {
@@ -321,10 +321,6 @@ export const useSessionStore = defineStore("sessions", {
       if (this.activeSessionId) this.lastWorkspaceSessionId = this.activeSessionId;
       this.activeSessionId = null;
       this.persistSessionLayout();
-    },
-    showWorkspace() {
-      const session = this.workspaceSession;
-      if (session) this.selectSession(session.id);
     },
     // 同一标签的并发关闭共用结果，删除配置必须等后端关闭成功才能继续。
     async closeSession(sessionId, { requireDisconnect = false } = {}) {

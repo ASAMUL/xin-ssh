@@ -468,8 +468,9 @@ button {
   min-width: 0;
   display: flex;
   flex: 1;
-  /* 四周 8px，和悬浮顶栏离窗口边缘的距离对齐 */
-  padding: 8px;
+  /* 左右、底边 8px，和顶栏离窗口边缘的距离对齐。上边只留 2px：顶栏胶囊下面本来就空着 9px，
+     再给 8px，终端顶上会空出比面板间距宽得多的一截 */
+  padding: 2px 8px 8px;
   background: transparent;
 }
 

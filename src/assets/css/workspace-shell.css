@@ -1,5 +1,5 @@
-/* 工作区 = 会话标签条 + 监控栏/终端分割。标签条从顶栏搬到这里后，
-   顶栏只负责「去哪个页面」，标签条只负责「看哪台机器」，两层职责不再挤在一行。 */
+/* 工作区主体：监控栏 + 终端/文件分割 + 底部状态栏。
+   会话标签条以前在这里单独占一行，并进顶栏（WindowChrome）后这行高度全让给监控栏和终端。 */
 .workspace-stage {
   flex: 1;
   min-width: 0;
@@ -9,22 +9,33 @@
   gap: 8px;
 }
 
-.workspace-session-bar {
-  flex: 0 0 auto;
-  height: 42px;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-}
-
-/* 标签条是一块贴合内容宽度的玻璃，标签多了才撑满整行（再多就横向滚动） */
-.workspace-session-bar > * {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
 .workspace-split {
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+
+/* 连接首页 ↔ 工作区切换（WorkspaceShell 的 <Transition name="view-switch">）。
+   两块面板是 .workspace-layout 里并排的 flex 兄弟。v-show 的离开要等两帧才真正 display:none，
+   这期间两块各占一半宽：两边的玻璃贴图、监控卡都按半宽重算一遍，下一帧再按全宽算回来——
+   「工作区 → 首页切换卡顿」那次就是在消这类重排（见 docs/decisions.md）。所以离开当场藏掉。
+   写在这个带 scoped 的文件里、排在 .workspace-stage 后面，优先级才压得过它的 display: flex。 */
+.view-switch-leave-active {
+  display: none;
+}
+
+/* 进入只做一段上浮，不做淡入：opacity < 1 的祖先是 backdrop root，
+   里面的玻璃在过渡期间只能采样到这块面板自己、看不到壁纸，结束那一刻会突然变一下 */
+.view-switch-enter-active {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.view-switch-enter-from {
+  transform: translateY(5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-switch-enter-active {
+    transition: none;
+  }
 }

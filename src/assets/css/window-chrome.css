@@ -1,16 +1,18 @@
 /* 顶栏不垫整条玻璃板，直接铺在壁纸上（macOS 26 / Win11 的标题栏都和窗口底融成一体）：
    以前是窗口里再画一个离边 8px 的圆角盒子，里面又套一颗玻璃胶囊，盒子套盒子、两圈边框挤在一起。
-   现在只有两颗透明玻璃：中间的「连接 | 工作区」和右边的「传输 / 设置」，品牌和窗口按钮直接放在壁纸上。
-   三段式 1fr | auto | 1fr，保证切换始终处在窗口正中。
+   三段式：左品牌、正中导航胶囊（固定首签「连接」+ 会话标签 + 独立「+」）、右「传输 / 设置」与窗口按钮。
+   三列用 minmax(max-content, 1fr) | minmax(0, auto) | minmax(max-content, 1fr)：
+   两侧的下限是自己的内容宽，中间可以缩到 0——标签少时两侧等宽、胶囊居中；标签多了先吃掉左侧（品牌那边窄）的余量，
+   再多就在胶囊里横向滚动，两端的按钮不会被挤扁。
    header 本身不带滤镜、也不建层叠上下文（任何可能成为 backdrop root 的属性都不加），
-   否则两颗胶囊只能折射到 header、看不到壁纸。整条都能拖动窗口。 */
+   否则里面的胶囊只能折射到 header、看不到壁纸。整条空白处都能拖动窗口。 */
 .window-chrome {
   --chrome-inset: 8px;
   position: relative;
   height: 72px;
   min-height: 72px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
   padding: var(--chrome-inset) calc(var(--chrome-inset) + 8px) 0 var(--chrome-inset);
@@ -21,7 +23,6 @@
 .window-chrome-start,
 .window-chrome-end {
   position: relative;
-  min-width: 0;
   height: 100%;
   display: flex;
   align-items: center;
@@ -30,6 +31,16 @@
 .window-chrome-end {
   justify-content: flex-end;
   gap: 6px;
+}
+
+.window-chrome-tabs {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* macOS 的红绿灯是系统画的，浮在网页上面，这里只占住位置别让品牌名钻到它底下。
@@ -82,77 +93,7 @@
   transform-origin: 50% 22%;
 }
 
-/* —— 连接 / 工作区 分段切换 ——
-   外壳是一颗透明玻璃胶囊（.liquid-glass--clear，和首页工具栏同一档，材质见 liquid-glass.css），
-   选中项是一颗樱色玻璃水滴：滑动时略冲过头再回弹，像水珠在玻璃槽里滚过去。
-   Nuxt UI 自带的列表底色、描边一律清掉，否则会在玻璃里再叠一层实底。 */
-.window-view-switch {
-  border-radius: 999px;
-}
-
-.window-view-switch :deep(.window-view-list) {
-  gap: 2px;
-  padding: 4px;
-  border-radius: inherit;
-  background: transparent;
-}
-
-.window-view-switch :deep(.window-view-indicator) {
-  border-radius: 999px;
-  background: var(--lg-droplet-rose);
-  box-shadow: var(--lg-droplet-rose-shadow);
-  transition-property: translate, width;
-  transition-duration: 460ms;
-  transition-timing-function: var(--lg-spring);
-}
-
-.window-view-switch :deep(.window-view-trigger) {
-  z-index: 1;
-  height: 38px;
-  gap: 8px;
-  padding: 0 18px;
-  color: var(--xin-text-body);
-  font-size: 13.5px;
-  font-weight: 640;
-  border-radius: 999px;
-  transition: color 200ms ease;
-}
-
-.window-view-switch :deep(.window-view-trigger:hover:not([data-state="active"]):not(:disabled)) {
-  color: var(--xin-text);
-}
-
-.window-view-switch :deep(.window-view-trigger[data-state="active"]) {
-  color: var(--lg-droplet-rose-text);
-}
-
-/* 没有打开的会话时「工作区」是禁用的。Nuxt UI 默认只淡到 75%，看着和能点的一样，
-   点了没反应像是坏了；淡到 iOS 禁用控件那个程度，一眼看出现在点不了 */
-.window-view-switch :deep(.window-view-trigger:disabled) {
-  opacity: 0.4;
-}
-
-.window-view-switch :deep(.window-view-trigger svg) {
-  width: 17px;
-  height: 17px;
-}
-
-.window-view-switch :deep(.window-view-trigger [data-slot="trailingBadge"]) {
-  min-width: 20px;
-  justify-content: center;
-  border-radius: 7px;
-  background: rgb(var(--xin-ink-rgb) / 0.07);
-  font-weight: 650;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .window-view-switch :deep(.window-view-indicator) {
-    transition-timing-function: ease;
-    transition-duration: 160ms;
-  }
-}
-
-/* —— 右侧工具：和切换同高的一颗透明胶囊，按钮是里面的小胶囊 —— */
+/* —— 右侧工具：和中央标签胶囊同高（46px）的透明胶囊，按钮是里面的小胶囊 —— */
 .window-tools {
   display: flex;
   align-items: center;
@@ -180,13 +121,16 @@
   background: rgb(var(--xin-accent-rgb) / 0.12);
 }
 
-/* 窄窗口：工具按钮收成纯图标，给中间的切换留位置 */
+/* 稍窄窗口先收起品牌字（保留头像标），把水平空间优先让给中央导航胶囊 */
+@media (max-width: 1040px) {
+  .window-brand-name {
+    display: none;
+  }
+}
+
+/* 窄窗口：右侧工具按钮收成纯图标，保证多标签仍能顺畅展示 */
 @media (max-width: 860px) {
   .window-tools :deep(button [data-slot="label"]) {
     display: none;
-  }
-
-  .window-view-switch :deep(.window-view-trigger) {
-    padding: 0 12px;
   }
 }
