@@ -22,8 +22,9 @@
   border-radius: 999px;
 }
 
-/* 共享的液态樱色水滴：独立用 translate + width 过渡，让 stretchIndicator 叠上去的 scale 缩放不打架；
-   外投影收紧在 4px 范围内，避免被外框圆角裁出硬边 */
+/* 共享的液态樱色水滴（SessionTabIndicator）：独立用 translate + width 过渡，让 stretchIndicator 叠上去的 scale 缩放不打架；
+   外投影收紧在 4px 范围内，避免被外框圆角裁出硬边。
+   will-change 只写 translate：它能交给合成线程，主线程忙着切终端时位置照样滑得动；width 只能主线程算，写进去也没用 */
 .tab-indicator {
   position: absolute;
   top: 4px;
@@ -39,7 +40,7 @@
     0 1px 3px rgb(var(--xin-shadow-rgb) / 0.1);
   opacity: 0;
   pointer-events: none;
-  will-change: translate, width;
+  will-change: translate;
 }
 
 .dark .tab-indicator {

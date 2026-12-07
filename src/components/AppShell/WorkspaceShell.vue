@@ -26,6 +26,18 @@ const hasActiveSession = computed(() => Boolean(sessionStore.activeSession));
 const showMonitor = computed(() => settingsStore.showMonitorSidebar && !uiStore.isWorkspaceImmersive
   && !isLocalSession(sessionStore.activeSession));
 
+// 首页 ↔ 工作区切换只给进来的那块面板一段上浮，用 JS 钩子而不是 CSS 过渡类：
+// - Vue 的 CSS 过渡在离开时要先强制整页重排一次（好让 leave-from 生效），v-show 还要再等两帧才真正藏掉，
+//   这期间两块面板在横排的 flex 里各占半宽——每次切页都多排一遍整页版。没有离开钩子，离开当场就完成；
+// - 上浮用 Web Animations 只动 transform，交给合成线程，不和同一时刻切终端、刷新面板的主线程工作抢帧；
+// - 不做淡入：opacity < 1 的祖先是 backdrop root，里面的玻璃在过渡期间看不到壁纸，结束那一刻会突然变一下
+const VIEW_RISE_KEYFRAMES = [{ transform: "translateY(5px)" }, { transform: "none" }];
+
+function riseIntoView(element) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element.animate(VIEW_RISE_KEYFRAMES, { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+}
+
 // splitpanes 拖拽结束才落盘；兼容事件载荷为数组或 { panes } 两种形态
 function persistMonitorPaneSize(event) {
   const panes = Array.isArray(event) ? event : event?.panes ?? [];
@@ -37,7 +49,7 @@ function persistMonitorPaneSize(event) {
 
 <template>
   <section class="workspace-layout" :class="{ 'connection-hub-layout': !hasActiveSession }">
-    <Transition name="view-switch">
+    <Transition :css="false" @enter="riseIntoView">
       <div
         v-if="sessionStore.sessions.length"
         v-show="hasActiveSession"
@@ -65,7 +77,7 @@ function persistMonitorPaneSize(event) {
 
     <!-- 首页常驻、只切显隐：用 v-if 的话每次从工作区点回「连接」都要重建整页卡片、
          重算样式布局、重新生成玻璃的位移图，切换时能卡上半秒 -->
-    <Transition name="view-switch">
+    <Transition :css="false" @enter="riseIntoView">
       <section v-show="!hasActiveSession" class="workspace-main">
         <HomeDashboard />
       </section>

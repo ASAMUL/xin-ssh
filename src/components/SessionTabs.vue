@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import QuickConnectMenu from "./AppShell/QuickConnectMenu.vue";
+import SessionTabIndicator from "./SessionTabIndicator.vue";
 import { GLASS_CLEAR, stretchIndicator } from "../directives/liquidGlass";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
@@ -25,9 +26,12 @@ const emit = defineEmits(["select-hub", "select", "close", "move", "dragging"]);
 const { t } = useI18n();
 const profileStore = useProfileStore();
 
-const isHubActive = computed(() => !props.activeSessionId);
-const isFirstSessionActive = computed(() => Boolean(props.sessions.length && props.sessions[0].id === props.activeSessionId));
-const activeSession = computed(() => props.sessions.find((session) => session.id === props.activeSessionId) ?? null);
+// 标签条自己的选中项，比 activeSessionId 先走一步：点击当场只改标签条（字色、水滴开始滑），
+// 等这一帧画出来再通知外面切会话（见 requestSelection）。外面切的（快捷键、首页卡片、新开会话）照常同步进来
+const selectedId = ref(props.activeSessionId ?? null);
+const isHubActive = computed(() => !selectedId.value);
+const isFirstSessionActive = computed(() => Boolean(props.sessions.length && props.sessions[0].id === selectedId.value));
+const activeSession = computed(() => props.sessions.find((session) => session.id === selectedId.value) ?? null);
 const isActiveProduction = computed(() => Boolean(activeSession.value && profileStore.isProductionProfile(activeSession.value.profileId)));
 
 // 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开；本地终端挂 shell 的标。
@@ -50,6 +54,7 @@ const isDragging = ref(false);
 const sortingDisabled = computed(() => props.disabled || props.sessions.some((session) => session.isClosing));
 
 // 共享的樱色玻璃水滴几何状态：挂在 .session-tabs 上，在固定首签「连接」与所有会话标签之间弹簧滑动
+// 模板里只把它整个交给 SessionTabIndicator、不读字段，改几何时这里就不用重渲染
 const indicator = reactive({
   ready: false,
   animate: false,
@@ -60,19 +65,10 @@ const indicator = reactive({
   hidden: false,
 });
 
-const indicatorStyle = computed(() => {
-  const style = {
-    translate: `${indicator.x}px 0`,
-    width: `${indicator.width}px`,
-  };
-  if (indicator.clipLeft > 0 || indicator.clipRight > 0) {
-    style.clipPath = `inset(-4px ${indicator.clipRight}px -4px ${indicator.clipLeft}px round 999px)`;
-  }
-  return style;
-});
-
 let resizeObserver = null;
 let indicatorFrame = 0;
+let selectionFrame = 0;
+let selectionTimer = 0;
 
 useSortableList(stripRef, {
   direction: "horizontal",
@@ -108,11 +104,40 @@ function statusText(session) {
 }
 
 function selectHub() {
-  if (!props.disabled && !isDragging.value && props.activeSessionId) emit("select-hub");
+  if (!props.disabled && !isDragging.value && selectedId.value) requestSelection(null);
 }
 
 function selectSessionTab(session) {
-  if (!props.disabled && !isDragging.value && !session.isClosing) emit("select", session.id);
+  if (props.disabled || isDragging.value || session.isClosing || session.id === selectedId.value) return;
+  requestSelection(session.id);
+}
+
+// 先选中、后切换。切会话要换终端画面、刷新概览和文件区，和点击挤在同一帧里做的话，
+// 水滴要等这些全做完才开始动，点下去像是没反应。所以点击当场只改标签条、让这一帧先画出来
+// （rAF 里再排一个 setTimeout，回调就落在这次绘制之后），再把选择交出去。
+// 连点几下时只交最后一次；外面没接受（会话正在关、导航被锁住）就退回真实的选中项
+function requestSelection(id) {
+  cancelPendingSelection();
+  selectedId.value = id;
+  selectionFrame = requestAnimationFrame(() => {
+    selectionFrame = 0;
+    selectionTimer = setTimeout(async () => {
+      selectionTimer = 0;
+      if (!props.disabled && !isDragging.value) {
+        if (id) emit("select", id);
+        else emit("select-hub");
+      }
+      await nextTick();
+      selectedId.value = props.activeSessionId ?? null;
+    });
+  });
+}
+
+function cancelPendingSelection() {
+  cancelAnimationFrame(selectionFrame);
+  clearTimeout(selectionTimer);
+  selectionFrame = 0;
+  selectionTimer = 0;
 }
 
 function closeSessionTab(session) {
@@ -248,7 +273,7 @@ function handleStripScroll() {
 // 对齐后标签停在离边缘 scroll-padding 的地方（见 session-tabs.css）：要是贴着边，下一帧的 scroll 事件
 // 会算出一截裁剪，和刚设好的不一样，syncIndicator 就会把正在播的弹簧当场停掉
 function scrollActiveTabIntoView() {
-  if (!props.activeSessionId || !stripRef.value) return;
+  if (!selectedId.value || !stripRef.value) return;
   const activeTab = stripRef.value.querySelector('[data-active="true"]');
   activeTab?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "instant" });
 }
@@ -278,14 +303,20 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(indicatorFrame);
+  cancelPendingSelection();
   resizeObserver?.disconnect();
   setDragging(false);
+});
+
+// 自己点的那次早就选中了，外面跟上来时值相同，什么都不会发生
+watch(() => props.activeSessionId, (id) => {
+  selectedId.value = id ?? null;
 });
 
 watch(
   () => [
     props.sessions.map((session) => `${session.id}:${session.name}`).join(","),
-    props.activeSessionId ?? "",
+    selectedId.value ?? "",
   ],
   async ([, nextActive], [, prevActive] = ["", ""]) => {
     await nextTick();
@@ -308,18 +339,7 @@ watch(
       :class="{ 'is-dragging': isDragging }"
       :aria-label="t('workspace.openSessions')"
     >
-      <span
-        class="tab-indicator"
-        data-slot="indicator"
-        :class="{
-          ready: indicator.ready,
-          animate: indicator.animate,
-          hidden: indicator.hidden,
-          production: isActiveProduction,
-        }"
-        :style="indicatorStyle"
-        aria-hidden="true"
-      ></span>
+      <SessionTabIndicator :state="indicator" :production="isActiveProduction" />
 
       <button
         ref="hubRef"
@@ -357,11 +377,11 @@ watch(
             :key="session.id"
             class="session-tab"
             :class="{
-              active: session.id === activeSessionId,
+              active: session.id === selectedId,
               closing: session.isClosing,
               production: profileStore.isProductionProfile(session.profileId),
             }"
-            :data-active="session.id === activeSessionId || null"
+            :data-active="session.id === selectedId || null"
             :data-sort-id="session.id"
             :aria-busy="session.isClosing"
             @mousedown="handleTabMouseDown"
@@ -374,7 +394,7 @@ watch(
                   class="session-tab-main"
                   :disabled="disabled || session.isClosing"
                   :aria-label="tabLabel(session)"
-                  :aria-pressed="session.id === activeSessionId"
+                  :aria-pressed="session.id === selectedId"
                   :title="tabLabel(session)"
                   @click.stop="selectSessionTab(session)"
                   @keydown.ctrl.shift.left.exact.stop.prevent="moveSessionTab(session.id, -1)"
