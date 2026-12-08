@@ -28,6 +28,7 @@ import { applyAppearanceMode } from "./utils/appearanceMode";
 import { suppressNativeContextMenu } from "./utils/nativeContextMenu";
 import {
   GLASS_THICK,
+  animateLiquidMenus,
   autoAttachLiquidGlass,
   trackLiquidGlassPointer,
   trackLiquidGlassPress,
@@ -80,6 +81,8 @@ suppressNativeContextMenu();
 trackLiquidGlassPointer();
 // 可点的玻璃按住时鼓起、拖动时被拉长并跟着指针，松手弹回
 trackLiquidGlassPress();
+// 下拉菜单、右键菜单打开时从锚点（指针那一点 / 按钮那条边）的一滴玻璃长出来
+animateLiquidMenus();
 
 // 弹出层才是真正展示玻璃的地方：它们浮在卡片、终端、文件列表上，边缘的弯折最明显。
 // 菜单、对话框都是厚档：边缘和控件胶囊一样是薄透镜，背后糊得最重（底色和亮度压缩见 vuerre/glass.css 的弹出层）。

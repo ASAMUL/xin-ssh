@@ -10,6 +10,46 @@
 
 .liquid-menu-panel {
   min-width: 200px;
+  /* 长出来的那一阵（data-growing）不画外投影，长满后这一圈投影淡进来。
+     要短：菜单已经长满了，投影还慢慢浮上来，看着就是迟迟不落定 */
+  transition: box-shadow 150ms ease-out;
+}
+
+/* —— 打开：从锚点长出来（menu-grow.ts 的 animateLiquidMenus 逐帧裁剪）——
+   Nuxt UI 自带的 100ms 缩放弹出要关掉，不然两套动画叠在一起。
+   长的过程中玻璃被 clip-path 裁着，外投影本来也被裁掉了；要是留着，长满撤掉裁剪的那一帧投影会啪一下冒出来 */
+.liquid-menu-panel[data-state="open"] {
+  animation: none;
+}
+
+.liquid-menu-panel[data-growing] {
+  box-shadow: inset 0 0 0 0.5px var(--lg-menu-edge);
+}
+
+/* —— 关上：原地淡出、往锚点收一点，不回弹（照 Glisse，五分之一秒）——
+   必须是 CSS 动画：Reka 关菜单时读计算样式里的 animation-name，有动画就等它放完再卸载，JS 动画它看不见。
+   缩放的中心是 Nuxt UI 按锚点给的 transform-origin */
+@keyframes liquid-menu-leave {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.liquid-menu-panel[data-state="closed"] {
+  animation: liquid-menu-leave 200ms ease-out forwards;
+}
+
+@keyframes liquid-menu-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-menu-panel[data-state="closed"] {
+    animation-name: liquid-menu-fade;
+  }
 }
 
 /* Nuxt UI 用 divide-y 在分组之间画整宽的线，顶到面板两边，像表格；换成下面缩进的细线 */

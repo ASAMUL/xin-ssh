@@ -18,6 +18,7 @@ Vuerre is a skin, not a component kit. It puts glass on plain elements or on the
 - **`trackLiquidGlassPress()`**: every clickable glass element swells when pressed, stretches and follows a drag with rubber-band resistance, and springs back on release.
 - **`trackLiquidGlassPointer()`**: a soft glow that follows the pointer across glass.
 - **`autoAttachLiquidGlass()`**: adds refraction to glass that a library renders into a portal, such as menus and dialogs.
+- **`animateLiquidMenus()`**: menus open as a drop of glass at the pointer, or at the edge of their trigger, and grow into the card while the items come into focus.
 - **`useLiquidLens()`**: the magnifying lens that lifts out of a segmented control while it's held.
 
 ## Install
@@ -73,15 +74,16 @@ export default {
 ```
 
 ```js
-import { GLASS_THICK, autoAttachLiquidGlass } from "vuerre";
+import { GLASS_THICK, animateLiquidMenus, autoAttachLiquidGlass } from "vuerre";
 
 autoAttachLiquidGlass([
   { selector: ".liquid-menu", options: GLASS_THICK },
   { selector: ".liquid-sheet", options: GLASS_THICK },
 ]);
+animateLiquidMenus();
 ```
 
-Menus, popovers, selects, tooltips, toasts and modals then become glass, and dropdown and context menu rows share one size.
+Menus, popovers, selects, tooltips, toasts and modals then become glass, and dropdown and context menu rows share one size. Dropdown and context menus grow out of a drop of glass when they open, and fade back toward it when they close.
 
 ## Theming
 

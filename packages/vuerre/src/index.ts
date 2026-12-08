@@ -16,6 +16,7 @@ export {
 } from "./glass.ts";
 export { supportsLiquidRefraction } from "./refraction.ts";
 export { trackLiquidGlassPress } from "./press.ts";
+export { animateLiquidMenus } from "./menu-grow.ts";
 export {
   measureBox,
   prefersReducedMotion,

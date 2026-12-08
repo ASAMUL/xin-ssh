@@ -12,6 +12,7 @@ describe("入口", () => {
 
   it("导出应用要用的全部 API", () => {
     for (const name of [
+      "animateLiquidMenus",
       "autoAttachLiquidGlass",
       "measureBox",
       "prefersReducedMotion",
