@@ -20,6 +20,9 @@
   overflow: hidden;
   padding: 4px;
   border-radius: 999px;
+  /* 不要跟着指针走的那团柔光：整条胶囊是一块玻璃，鼠标在标签之间移动时光团一直跟着，
+     和标签自己的悬停底色、樱色水滴叠在一起显得花（用户要求去掉）。边缘高光线不受影响 */
+  --lg-glow-strength: 0;
 }
 
 /* 共享的液态樱色水滴（SessionTabIndicator）：独立用 translate + width 过渡，让 stretchIndicator 叠上去的 scale 缩放不打架；
@@ -58,12 +61,7 @@
   transition:
     translate 420ms var(--lg-spring),
     width 420ms var(--lg-spring),
-    border-color 180ms ease,
     opacity 140ms ease;
-}
-
-.tab-indicator.production {
-  border-color: rgb(var(--xin-danger-rgb) / 0.45);
 }
 
 .tab-indicator.hidden,
@@ -198,7 +196,6 @@
   color: var(--xin-text-body);
   transition:
     background 160ms ease,
-    border-color 160ms ease,
     color 180ms ease,
     transform 240ms cubic-bezier(0.32, 0.72, 0.24, 1);
 }
@@ -253,12 +250,6 @@
     inset 0 1px 0 rgb(255 255 255 / 0.16),
     inset 0 0 0 1px rgb(255 255 255 / 0.06),
     0 1px 3px rgb(0 0 0 / 0.42);
-}
-
-/* 生产机的标签：一圈细红边。选中时红边也留着——切到它的那一刻最需要知道这是生产机。
-   选中态的红边画在共享水滴上（.tab-indicator.production），标签自己再画一圈的话，水滴滑走时会先露出它 */
-.session-tab.production:not(.active) {
-  border-color: rgb(var(--xin-danger-rgb) / 0.42);
 }
 
 /* 按下去要有回弹，这是 iOS 手感里最省事也最像的一处 */

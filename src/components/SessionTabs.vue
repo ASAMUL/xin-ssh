@@ -31,8 +31,6 @@ const profileStore = useProfileStore();
 const selectedId = ref(props.activeSessionId ?? null);
 const isHubActive = computed(() => !selectedId.value);
 const isFirstSessionActive = computed(() => Boolean(props.sessions.length && props.sessions[0].id === selectedId.value));
-const activeSession = computed(() => props.sessions.find((session) => session.id === selectedId.value) ?? null);
-const isActiveProduction = computed(() => Boolean(activeSession.value && profileStore.isProductionProfile(activeSession.value.profileId)));
 
 // 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开；本地终端挂 shell 的标。
 // 两个 resolve 找不到都会退回通用图标，这里不用再兜底
@@ -339,7 +337,7 @@ watch(
       :class="{ 'is-dragging': isDragging }"
       :aria-label="t('workspace.openSessions')"
     >
-      <SessionTabIndicator :state="indicator" :production="isActiveProduction" />
+      <SessionTabIndicator :state="indicator" />
 
       <button
         ref="hubRef"
@@ -379,7 +377,6 @@ watch(
             :class="{
               active: session.id === selectedId,
               closing: session.isClosing,
-              production: profileStore.isProductionProfile(session.profileId),
             }"
             :data-active="session.id === selectedId || null"
             :data-sort-id="session.id"

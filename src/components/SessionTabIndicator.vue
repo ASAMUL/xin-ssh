@@ -7,7 +7,6 @@ import { computed } from "vue";
 // 样式在 session-tabs.css：子组件的根节点同样带父组件的 scoped 属性
 const props = defineProps({
   state: { type: Object, required: true },
-  production: { type: Boolean, default: false },
 });
 
 const style = computed(() => {
@@ -28,7 +27,6 @@ const style = computed(() => {
       ready: state.ready,
       animate: state.animate,
       hidden: state.hidden,
-      production,
     }"
     :style="style"
     aria-hidden="true"
