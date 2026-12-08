@@ -1,8 +1,15 @@
 {
   "name": "vuerre",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "description": "Liquid glass for Vue: edge refraction, specular rims and spring press, as directives and CSS.",
+  "keywords": [
+    "vue",
+    "liquid glass",
+    "glass",
+    "refraction",
+    "directive",
+    "nuxt-ui"
+  ],
   "license": "MIT",
   "type": "module",
   "sideEffects": [
@@ -14,11 +21,35 @@
     "./glass.css": "./src/styles/glass.css",
     "./nuxt-ui.css": "./src/styles/nuxt-ui.css"
   },
+  "publishConfig": {
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./nuxt-ui": {
+        "types": "./dist/nuxt-ui.d.ts",
+        "default": "./dist/nuxt-ui.js"
+      },
+      "./glass.css": "./dist/styles/glass.css",
+      "./nuxt-ui.css": "./dist/styles/nuxt-ui.css",
+      "./package.json": "./package.json"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "test": "node --test \"test/**/*.test.ts\""
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "prepublishOnly": "node scripts/require-pnpm.mjs && pnpm test && pnpm build"
   },
   "peerDependencies": {
     "motion-v": "^2.10.0",
     "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
   }
 }

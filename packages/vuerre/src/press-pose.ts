@@ -2,12 +2,14 @@
 // 照 Glisse 的 press 和 liquid-glass skill：按下鼓起约 1.06 倍；按住拖动时顺着方向被拉长、横向压扁、
 // 跟着指针挪一点，越拖阻力越大（橡皮筋），拖多远都有个上限——它是被手指按住的一滴水，不是被拖走的按钮
 
-export interface PressPose {
+// 用 type 不用 interface：它要直接交给 Motion 的 animate 当关键帧，那边要求对象能按任意字符串取值，
+// 只有 type 定义的对象类型会被当成带隐式索引签名
+export type PressPose = {
   x: number;
   y: number;
   scaleX: number;
   scaleY: number;
-}
+};
 
 export interface PressDrag {
   /** 指针离按下那一点的位移（px） */

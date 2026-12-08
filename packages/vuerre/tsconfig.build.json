@@ -1,0 +1,14 @@
+{
+  // 发到 npm 的产物：每个源文件编成一份 JS + 类型定义。源码里相对导入写的 .ts 扩展名，
+  // 由 rewriteRelativeImportExtensions 在输出里改成 .js（不打包，使用方的打包器自己做 tree-shaking）
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}
