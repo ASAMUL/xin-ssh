@@ -130,10 +130,11 @@
   /* 接在折射滤镜后面的调色（见下面的常规档）。自定义属性会往下继承，
      每块玻璃先重置成不调：常规档的栏里再放一块别的玻璃，不会跟着被压一遍 */
   --lg-tone: saturate(1);
+  /* 不过渡 transform：按压的鼓起和拉伸由 directives/liquidPress.js 用弹簧逐帧写内联 transform，
+     CSS 再给它套一层过渡，每一帧都被往回拖，跟手就变成了拖泥带水 */
   transition:
     background 180ms ease,
     box-shadow 180ms ease,
-    transform 260ms var(--lg-spring),
     --lg-glow-alpha 280ms ease;
 }
 
@@ -293,24 +294,15 @@
   pointer-events: none;
 }
 
-/* 可点的玻璃：悬停更亮；按下时像 iOS 26 那样鼓起来、从里面亮起来，而不是被压扁 */
+/* 可点的玻璃：悬停更亮；按下时像 iOS 26 那样鼓起来、从里面亮起来，而不是被压扁。
+   鼓起、拖动拉伸和回弹在 directives/liquidPress.js（弹簧，减少动态效果时不做），这里只管亮 */
 :where(button.liquid-glass, .liquid-glass[role="button"]):hover:not(:disabled) {
   background: var(--lg-fill-hover);
-}
-
-:where(button.liquid-glass, .liquid-glass[role="button"]):active:not(:disabled) {
-  transform: scale(1.04);
 }
 
 /* 柔光单独一条、带优先级：按下时鼠标也在悬停，得压过上面 .liquid-glass:hover 那条才亮得起来 */
 .liquid-glass:is(button, [role="button"]):active:not(:disabled) {
   --lg-glow-alpha: calc(var(--lg-glow-strength) * 1.8);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :where(button.liquid-glass, .liquid-glass[role="button"]):active:not(:disabled) {
-    transform: none;
-  }
 }
 
 /* 玻璃会盖住 Nuxt UI 的 ring，这里补回键盘焦点环 */

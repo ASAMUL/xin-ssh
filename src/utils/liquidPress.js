@@ -1,0 +1,36 @@
+// 按住可点玻璃时的形状：都是纯函数，拿数据就能测（DOM 和弹簧在 directives/liquidPress.js）。
+// 照 Glisse 的 press 和 liquid-glass skill：按下鼓起约 1.06 倍；按住拖动时顺着方向被拉长、横向压扁、
+// 跟着指针挪一点，越拖阻力越大（橡皮筋），拖多远都有个上限——它是被手指按住的一滴水，不是被拖走的按钮
+
+// 鼓起的比例按尺寸收：46px 的小钮鼓 1.06 倍，每边多出不到 1.5px；
+// 300px 宽的胶囊也鼓 1.06 的话每边多 9px，看着像整条栏弹了一下，所以每边最多多出约 4px
+const PRESS_GROWTH = 0.06;
+const PRESS_GROWTH_PX = 8;
+// 拉长的上限和「拖多远拉到七成多」：拖 60px 拉长约 10%
+const STRETCH_MAX = 0.14;
+const STRETCH_RANGE_PX = 60;
+// 跟着指针挪的上限：短边的三成，封顶 14px
+const PULL_RATIO = 0.3;
+const PULL_MAX_PX = 14;
+
+export const REST_POSE = Object.freeze({ x: 0, y: 0, scaleX: 1, scaleY: 1 });
+
+export function pressScale(width, height) {
+  const longest = Math.max(width, height, 1);
+  return 1 + Math.min(PRESS_GROWTH, PRESS_GROWTH_PX / longest);
+}
+
+// dx / dy：指针离按下那一点的位移（px）。tanh 从 0 起几乎是直线、越往后越平，正好是橡皮筋的手感
+export function pressPose({ dx, dy, width, height }) {
+  const base = pressScale(width, height);
+  const stretchX = STRETCH_MAX * Math.tanh(Math.abs(dx) / STRETCH_RANGE_PX);
+  const stretchY = STRETCH_MAX * Math.tanh(Math.abs(dy) / STRETCH_RANGE_PX);
+  const pull = Math.min(PULL_MAX_PX, Math.min(width, height) * PULL_RATIO);
+  return {
+    x: pull > 0 ? pull * Math.tanh(dx / (pull * 3)) : 0,
+    y: pull > 0 ? pull * Math.tanh(dy / (pull * 3)) : 0,
+    // 顺着拖的方向拉长、另一个方向缩回一半：看着体积差不多不变，像水滴被拉了一下，而不是整个变大
+    scaleX: base * (1 + stretchX - stretchY / 2),
+    scaleY: base * (1 + stretchY - stretchX / 2),
+  };
+}
