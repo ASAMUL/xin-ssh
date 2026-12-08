@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { Star } from "@respeak/lucide-motion-vue";
+import { LiquidContextMenu, LiquidMenu } from "vuerre";
 import MotionIcon from "../MotionIcon.vue";
 import OsIconTile from "../ConnectionManager/OsIconTile.vue";
 import { resolveProfileOsIcon } from "../../config/osIcons";
@@ -44,7 +45,7 @@ defineOptions({ inheritAttrs: false });
 </script>
 
 <template>
-  <UContextMenu :items="menuItems" :disabled="!hasMenu" size="sm">
+  <LiquidContextMenu :items="menuItems" :disabled="!hasMenu">
     <article v-bind="$attrs" class="connection-card liquid-rim" :class="[status, { favorite: profile.favorite }]">
       <button type="button" class="connection-card-main" @click="emit('open', profile)">
         <span class="connection-card-icon">
@@ -81,7 +82,7 @@ defineOptions({ inheritAttrs: false });
             <MotionIcon :icon="Star" :play-on="profile.favorite" :class="ui.leadingIcon()" />
           </template>
         </UButton>
-        <UDropdownMenu v-if="hasMenu" :items="menuItems" size="sm" :content="{ align: 'end' }">
+        <LiquidMenu v-if="hasMenu" :items="menuItems" :content="{ align: 'end' }">
           <UButton
             color="neutral"
             variant="ghost"
@@ -91,7 +92,7 @@ defineOptions({ inheritAttrs: false });
             :aria-label="t('home.moreActions')"
             :title="t('home.moreActions')"
           />
-        </UDropdownMenu>
+        </LiquidMenu>
       </span>
 
       <UButton
@@ -105,7 +106,7 @@ defineOptions({ inheritAttrs: false });
         @click="emit('open', profile)"
       />
     </article>
-  </UContextMenu>
+  </LiquidContextMenu>
 </template>
 
 <style scoped src="../../assets/css/connection-card.css"></style>

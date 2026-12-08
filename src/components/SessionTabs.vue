@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useI18n } from "vue-i18n";
 import QuickConnectMenu from "./AppShell/QuickConnectMenu.vue";
 import SessionTabIndicator from "./SessionTabIndicator.vue";
-import { GLASS_CLEAR, stretchIndicator } from "vuerre";
+import { GLASS_CLEAR, LiquidContextMenu, stretchIndicator } from "vuerre";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
 import { resolveProfileOsIcon } from "../config/osIcons";
@@ -384,7 +384,7 @@ watch(
             @mousedown="handleTabMouseDown"
             @auxclick.middle.stop.prevent="closeSessionTab(session)"
           >
-            <UContextMenu :items="tabMenuItems(session)" :disabled="disabled || session.isClosing || isDragging" size="xs">
+            <LiquidContextMenu :items="tabMenuItems(session)" :disabled="disabled || session.isClosing || isDragging">
               <div class="session-tab-content">
                 <button
                   type="button"
@@ -421,7 +421,7 @@ watch(
                   @click.stop="closeSessionTab(session)"
                 />
               </div>
-            </UContextMenu>
+            </LiquidContextMenu>
           </div>
         </TransitionGroup>
       </div>

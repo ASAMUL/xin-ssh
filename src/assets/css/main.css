@@ -8,6 +8,7 @@
 @import "./quick-connect.css";
 /* 玻璃材质在 Vuerre 包里；应用自己那层（令牌接线、樱色水滴等）紧跟在后面，同优先级的规则才压得过包的默认值 */
 @import "vuerre/glass.css";
+@import "vuerre/menu.css";
 @import "vuerre/nuxt-ui.css";
 @import "./liquid-glass.css";
 @import "./scrollbars.css";

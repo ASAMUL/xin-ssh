@@ -32,8 +32,7 @@ import {
   quoteRemotePathForShell,
 } from "../utils/remotePath";
 import { TERMINAL_CWD_STATUS } from "../utils/terminalCwd";
-import { compactMenuUi } from "../config/menuUi";
-import { GLASS_REGULAR } from "vuerre";
+import { GLASS_REGULAR, LiquidContextMenu, LiquidMenu } from "vuerre";
 import { formatBytes } from "../utils/formatMetrics";
 import { describePermissions, summarizePermissions } from "../utils/filePermissions";
 import { COMPRESS_FORMATS, archiveStem, defaultArchiveName, isSingleFileGzip } from "../utils/archive";
@@ -358,7 +357,7 @@ const contextMenuItems = computed(() => {
       {
         label: t("files.delete"),
         icon: "i-lucide-trash-2",
-        color: "error",
+        destructive: true,
         disabled: !canModify.value || !entries.length,
         onSelect: deleteContextEntries,
       },
@@ -523,7 +522,7 @@ const moreMenuItems = computed(() => [
     {
       label: t("files.delete"),
       icon: "i-lucide-trash-2",
-      color: "error",
+      destructive: true,
       disabled: !canDelete.value,
       onSelect: () => openDeleteDialog(),
     },
@@ -1918,7 +1917,7 @@ function sortAriaLabel(key) {
         @click="chooseUploadFiles"
       />
 
-      <UDropdownMenu :items="createMenuItems" size="sm" :content="{ align: 'end' }">
+      <LiquidMenu :items="createMenuItems" :content="{ align: 'end' }">
         <UButton
           v-liquid-glass="GLASS_REGULAR"
           class="file-create liquid-glass liquid-glass--regular"
@@ -1930,7 +1929,7 @@ function sortAriaLabel(key) {
           :label="t('files.create')"
           :disabled="!canModify"
         />
-      </UDropdownMenu>
+      </LiquidMenu>
 
       <UButton
         v-liquid-glass="GLASS_REGULAR"
@@ -1948,7 +1947,7 @@ function sortAriaLabel(key) {
         @click="toggleDiskUsage"
       />
 
-      <UDropdownMenu :items="moreMenuItems" size="sm" :content="{ align: 'end' }">
+      <LiquidMenu :items="moreMenuItems" :content="{ align: 'end' }">
         <UButton
           v-liquid-glass="GLASS_REGULAR"
           class="file-more liquid-glass liquid-glass--regular"
@@ -1960,7 +1959,7 @@ function sortAriaLabel(key) {
           :aria-label="t('files.moreActions')"
           :title="t('files.moreActions')"
         />
-      </UDropdownMenu>
+      </LiquidMenu>
     </header>
 
     <Splitpanes class="xin-split explorer-split" @resized="persistTreeSize">
@@ -1970,7 +1969,7 @@ function sortAriaLabel(key) {
         min-size="12"
         max-size="46"
       >
-        <UContextMenu :items="treeContextMenuItems" size="xs" :ui="compactMenuUi">
+        <LiquidContextMenu :items="treeContextMenuItems">
           <aside class="file-tree" @contextmenu="prepareTreeContextMenu">
             <template v-if="isConnected">
               <button
@@ -2010,11 +2009,11 @@ function sortAriaLabel(key) {
               <span>{{ t("files.treeEmpty") }}</span>
             </div>
           </aside>
-        </UContextMenu>
+        </LiquidContextMenu>
       </Pane>
 
       <Pane :size="settingsStore.showFileTree ? 100 - settingsStore.fileTreeSize : 100">
-        <UContextMenu :items="contextMenuItems" size="xs" :ui="compactMenuUi">
+        <LiquidContextMenu :items="contextMenuItems">
           <div
             class="file-workbench"
             :class="{ 'drag-over': isDragOver, analyzing: diskUsage }"
@@ -2153,7 +2152,7 @@ function sortAriaLabel(key) {
           <span>{{ t("files.dropUploadDescription", { path: currentPath }) }}</span>
         </div>
           </div>
-        </UContextMenu>
+        </LiquidContextMenu>
       </Pane>
     </Splitpanes>
 

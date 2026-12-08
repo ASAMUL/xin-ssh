@@ -2,7 +2,7 @@
 // 哪一条坏了，要么大胶囊一按整条栏弹起来，要么按钮能被拖着满屏跑
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { REST_POSE, pressPose, pressScale } from "../src/press-pose.ts";
+import { REST_POSE, menuPressScale, menuPull, pressPose, pressScale } from "../src/press-pose.ts";
 
 const close = (actual: number, expected: number, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) < epsilon, `${actual} ≈ ${expected}`);
 
@@ -51,5 +51,22 @@ describe("pressPose", () => {
 
   it("松手的目标就是原样", () => {
     assert.deepEqual({ ...REST_POSE }, { x: 0, y: 0, scaleX: 1, scaleY: 1 });
+  });
+});
+
+describe("menuPull", () => {
+  it("往哪边拖就往哪边挪，越拖越拽不动，最多 7px", () => {
+    assert.ok(menuPull(20) > 0 && menuPull(-20) < 0);
+    close(menuPull(-20), -menuPull(20));
+    assert.ok(menuPull(40) - menuPull(20) < menuPull(20));
+    assert.ok(menuPull(10_000) <= 7);
+    assert.equal(menuPull(0), 0);
+  });
+});
+
+describe("menuPressScale", () => {
+  it("长边多出 5px，小菜单按 200px 算", () => {
+    close((menuPressScale(400, 300) - 1) * 400, 5);
+    close(menuPressScale(120, 80), 1 + 5 / 200);
   });
 });

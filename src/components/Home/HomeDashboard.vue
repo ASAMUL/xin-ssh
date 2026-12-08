@@ -7,7 +7,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import LiquidLensTabs from "../AppShell/LiquidLensTabs.vue";
 import QuickConnectMenu from "../AppShell/QuickConnectMenu.vue";
 import LottieAnimation from "../LottieAnimation.vue";
-import { GLASS_CLEAR } from "vuerre";
+import { GLASS_CLEAR, LiquidMenu } from "vuerre";
 import catDrawingUrl from "../../assets/lottie/cat-drawing.lottie?url";
 import ConnectionCard from "./ConnectionCard.vue";
 import ConnectionTable from "./ConnectionTable.vue";
@@ -175,7 +175,7 @@ const featuredMenuItems = computed(() => {
       {
         label: t("terminal.closeSession"),
         icon: "i-lucide-x",
-        color: "error",
+        destructive: true,
         onSelect: () => sessionStore.closeSession(session.id),
       },
     ],
@@ -270,7 +270,7 @@ function menuItemsFor(profile) {
       {
         label: t("sidebar.deleteConnection"),
         icon: "i-lucide-trash-2",
-        color: "error",
+        destructive: true,
         onSelect: () => openDeleteConnectionDialog(profile),
       },
     ],
@@ -308,7 +308,7 @@ function groupMenuItems(group) {
       {
         label: t("sidebar.deleteGroup"),
         icon: "i-lucide-trash-2",
-        color: "error",
+        destructive: true,
         onSelect: () => openDeleteGroupDialog(group),
       },
     ],
@@ -617,7 +617,7 @@ function showError(error) {
             />
           </QuickConnectMenu>
 
-          <UDropdownMenu :items="moreMenuItems" size="sm" :content="{ align: 'end' }">
+          <LiquidMenu :items="moreMenuItems" :content="{ align: 'end' }">
             <UButton
               v-liquid-glass="GLASS_CLEAR"
               class="home-icon-action liquid-glass liquid-glass--clear"
@@ -629,7 +629,7 @@ function showError(error) {
               :aria-label="t('home.moreActions')"
               :title="t('home.moreActions')"
             />
-          </UDropdownMenu>
+          </LiquidMenu>
 
           <UButton
             v-liquid-glass="GLASS_CLEAR"

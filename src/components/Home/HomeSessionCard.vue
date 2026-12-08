@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { LiquidMenu } from "vuerre";
 import OsIconTile from "../ConnectionManager/OsIconTile.vue";
 import MetricSparkline from "../Monitor/MetricSparkline.vue";
 import LottieAnimation from "../LottieAnimation.vue";
@@ -151,7 +152,7 @@ function roundedPercent(value) {
         :label="t('home.resumeSession')"
         @click="emit('resume', session.id)"
       />
-      <UDropdownMenu v-if="menuItems.length" :items="menuItems" size="sm" :content="{ align: 'end' }">
+      <LiquidMenu v-if="menuItems.length" :items="menuItems" :content="{ align: 'end' }">
         <UButton
           class="home-session-more"
           color="neutral"
@@ -162,7 +163,7 @@ function roundedPercent(value) {
           :aria-label="t('home.moreActions')"
           :title="t('home.moreActions')"
         />
-      </UDropdownMenu>
+      </LiquidMenu>
     </div>
   </article>
 </template>

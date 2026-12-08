@@ -1,0 +1,195 @@
+/* ————————————————————————————————————————————————————————————
+   Vuerre · 菜单（LiquidMenu / LiquidContextMenu，以及 Nuxt UI 预设挂上同名类的菜单）
+
+   尺寸照 Glisse 的菜单：面板圆角 20、四周 6px，行高 32、左右 12px，行的圆角 14（20 - 6，和面板同心）。
+   卡片的玻璃材质在 glass.css 的 .liquid-menu；这里是卡片的版式、菜单行，以及打开 / 关上的动画。
+   都是未分层规则，压得过组件库（Nuxt UI）给同一个元素的工具类，不用 !important。
+   ———————————————————————————————————————————————————————————— */
+
+/* 定位、可用高度、缩放中心都来自 Reka 算好写在外层包装上的变量（三种菜单内容共用这一组） */
+.liquid-menu-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-height: var(--reka-popper-available-height);
+  overflow: hidden;
+  transform-origin: var(--reka-popper-transform-origin);
+  font-size: 14px;
+  outline: none;
+  /* 长出来的那一阵（data-growing）不画外投影，长满后这一圈投影淡进来。
+     要短：菜单已经长满了，投影还慢慢浮上来，看着就是迟迟不落定 */
+  transition: box-shadow 150ms ease-out;
+}
+
+/* 菜单项多了要滚：只滚这一层，卡片的玻璃和圆角不动。overscroll 不传给页面，滚到底不会带着后面的列表一起滚 */
+.liquid-menu-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* —— 打开：从锚点长出来（menu-grow.ts 逐帧裁剪）——
+   组件库自带的弹出动画要关掉（Nuxt UI 是 100ms 的缩放），不然两套动画叠在一起。
+   长的过程中玻璃被 clip-path 裁着，外投影本来也被裁掉了；要是留着，长满撤掉裁剪的那一帧投影会啪一下冒出来 */
+.liquid-menu-panel[data-state="open"] {
+  animation: none;
+}
+
+.liquid-menu-panel[data-growing] {
+  box-shadow: inset 0 0 0 0.5px var(--lg-menu-edge);
+}
+
+/* —— 关上：原地淡出、往锚点收一点，不回弹（照 Glisse，五分之一秒）——
+   必须是 CSS 动画：Reka 关菜单时读计算样式里的 animation-name，有动画就等它放完再卸载，JS 动画它看不见。
+   缩放的中心就是上面按锚点给的 transform-origin */
+@keyframes liquid-menu-leave {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.liquid-menu-panel[data-state="closed"] {
+  animation: liquid-menu-leave 200ms ease-out forwards;
+}
+
+@keyframes liquid-menu-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-menu-panel[data-state="closed"] {
+    animation-name: liquid-menu-fade;
+  }
+}
+
+/* —— 分组和分隔 —— */
+.liquid-menu-group {
+  padding: 6px;
+}
+
+/* 分组之间：上一组底下留 6px，线再往下 1px，线下 7px，和单独的分隔项（.liquid-menu-separator）间距一样。
+   线缩进到行的字下面，不顶到面板两边——顶到两边像表格 */
+.liquid-menu-group + .liquid-menu-group {
+  padding-top: 0;
+}
+
+.liquid-menu-group + .liquid-menu-group::before {
+  content: "";
+  display: block;
+  margin: 1px 11px 7px;
+  border-top: 0.5px solid var(--lg-menu-separator);
+}
+
+.liquid-menu-separator {
+  height: 0;
+  margin: 7px 11px;
+  border-top: 0.5px solid var(--lg-menu-separator);
+  background: none;
+}
+
+/* 分组标题：不用 600 字重——Windows 的微软雅黑只有 400 / 700，600 会让中文退到别的字体上，笔画粗细和字距都对不上 */
+.liquid-menu-label {
+  padding: 6px 12px 2px;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+/* —— 菜单行 —— */
+.liquid-menu-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  border-radius: 14px;
+  cursor: default;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.liquid-menu-item[data-disabled] {
+  opacity: 0.38;
+}
+
+/* 危险项：字和图标是红的，高亮底还是同一层中性灰——高亮时整行变红底会像报错 */
+.liquid-menu-item[data-destructive] {
+  color: var(--lg-destructive);
+}
+
+.liquid-menu-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 图标和字同色：压在会透出背景颜色的玻璃上，更淡的图标细线就看不清了。跟着行的颜色走，危险项的图标也自然是红的。
+   这一列宽度固定：一个菜单里只要有一项带图标，所有行都留出这一列，字从同一条线起 */
+.liquid-menu-item-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.liquid-menu-item-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.liquid-menu-item-trailing-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: auto;
+  opacity: 0.55;
+}
+
+/* 快捷键提示：像系统菜单那样是行尾一段淡字，不画成一颗颗按键 */
+.liquid-menu-kbds {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 16px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  opacity: 0.5;
+  white-space: nowrap;
+}
+
+/* 高亮块（LiquidMenu 专用）：整张卡片只有一块，在行与行之间滑（menu-surface.ts），不是每行各自亮一下。
+   位置和尺寸由脚本写，这里只管样子和滑动的手感 */
+.liquid-menu-plate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 14px;
+  background: var(--lg-menu-highlight);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 100ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 80ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-menu-plate {
+    transition: opacity 80ms ease-out;
+  }
+}

@@ -219,6 +219,19 @@ export const vLiquidGlass: Directive<HTMLElement, Readonly<LiquidGlassOptions> |
   },
 };
 
+/**
+ * 不经模板、直接给一个元素挂上玻璃的高光线和折射，返回取下的函数。给组件用：
+ * 菜单内容经 portal 渲染、根节点还隔着组件库的包装层，挂指令落不到真正那块玻璃上。
+ * 已经挂过的（指令或者 autoAttachLiquidGlass）不重复挂，返回的函数也不会去拆别人挂的
+ */
+export function attachLiquidGlass(element: HTMLElement, options?: Readonly<LiquidGlassOptions>): () => void {
+  if (surfaces.has(element)) return () => {};
+  const surface = new LiquidGlassSurface(element, options);
+  return () => {
+    if (surfaces.get(element) === surface) surface.destroy();
+  };
+}
+
 // 按比例调某块玻璃的折射强度（0 = 不弯，1 = 原样），给放大镜鼓起 / 落下时用；没挂玻璃的元素什么都不做
 export function setLiquidGlassStrengthFor(element: Element, strength: number): void {
   const surface = surfaces.get(element);

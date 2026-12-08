@@ -4,7 +4,7 @@
 
 Liquid glass for Vue: the edge of the glass bends what's behind it like a lens, a thin specular rim catches the light along its curves, and the glass swells and stretches under the pointer on a spring.
 
-Vuerre is a skin, not a component kit. It puts glass on plain elements or on the components of whichever UI library you already use, and ships a preset for [Nuxt UI](https://ui.nuxt.com).
+Vuerre is a skin first. It puts glass on plain elements or on the components of whichever UI library you already use, and ships a preset for [Nuxt UI](https://ui.nuxt.com). On top of that come glass components built on [Reka UI](https://reka-ui.com), which takes care of keyboard, focus and accessibility.
 
 > **Status: early (0.0.x).** Extracted from a desktop app where it runs in production. Expect the API to change before 1.0.
 
@@ -20,14 +20,15 @@ Vuerre is a skin, not a component kit. It puts glass on plain elements or on the
 - **`autoAttachLiquidGlass()`**: adds refraction to glass that a library renders into a portal, such as menus and dialogs.
 - **`animateLiquidMenus()`**: menus open as a drop of glass at the pointer, or at the edge of their trigger, and grow into the card while the items come into focus.
 - **`useLiquidLens()`**: the magnifying lens that lifts out of a segmented control while it's held.
+- **`LiquidMenu` and `LiquidContextMenu`**: glass menus that grow out of a drop, with one highlight that slides between rows and a card that gives a little under a press-and-drag.
 
 ## Install
 
 ```sh
-pnpm add vuerre motion-v
+pnpm add vuerre motion-v reka-ui
 ```
 
-`vue` 3.5+ and `motion-v` are peer dependencies; the springs run on Motion.
+`vue` 3.5+, `motion-v` and `reka-ui` are peer dependencies: the springs run on Motion, and the components are built on Reka.
 
 ## Use
 
@@ -54,6 +55,50 @@ import { GLASS_CLEAR } from "vuerre";
 
 Glass needs something behind it. Over a flat page it reads as a faint outline, so put it over a picture, a video or scrolling content.
 
+### Menus
+
+```css
+@import "vuerre/glass.css";
+@import "vuerre/menu.css";
+```
+
+```vue
+<script setup>
+import { LiquidContextMenu, LiquidMenu } from "vuerre";
+
+const items = [
+  [
+    { label: "Copy", icon: "i-lucide-copy", kbds: ["meta", "c"], onSelect: copy },
+    { label: "Move to", icon: "i-lucide-folder", children: [{ label: "Archive", onSelect: archive }] },
+  ],
+  [{ label: "Delete", icon: "i-lucide-trash-2", destructive: true, onSelect: remove }],
+];
+</script>
+
+<template>
+  <LiquidMenu :items="items" :content="{ align: 'end' }">
+    <button class="liquid-glass liquid-glass--clear">More</button>
+  </LiquidMenu>
+
+  <LiquidContextMenu :items="items">
+    <div class="card">Right-click me</div>
+  </LiquidContextMenu>
+</template>
+```
+
+`items` is a list of items, or a list of groups with a line between them. An item can have a `label`, an `icon`, `kbds`, `destructive`, `disabled`, `children` (a submenu), `type: "label"` or `type: "separator"`, and `onSelect`. `content` is passed to Reka's menu content (`side`, `align`, `onCloseAutoFocus`, …).
+
+Icons given as names are drawn by whatever you provide, so Vuerre doesn't tie you to an icon set:
+
+```js
+import { Icon } from "@iconify/vue";
+import { liquidIconKey } from "vuerre";
+
+app.provide(liquidIconKey, (name) => h(Icon, { icon: name.replace(/^i-/, "") }));
+```
+
+Without one, a name is used as a class, which suits UnoCSS or Tailwind icon classes. You can also pass a component as `icon`.
+
 ### With Nuxt UI
 
 ```js
@@ -70,6 +115,7 @@ export default {
 @import "tailwindcss";
 @import "@nuxt/ui";
 @import "vuerre/glass.css";
+@import "vuerre/menu.css";
 @import "vuerre/nuxt-ui.css";
 ```
 

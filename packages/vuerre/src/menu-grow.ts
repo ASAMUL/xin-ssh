@@ -5,7 +5,7 @@ import { growTimeline } from "./menu-grow-frame.ts";
 // 玻璃不改尺寸，只用 clip-path 裁出这一帧露出来的那块：改尺寸会让菜单项重新排版、定位重算，
 // 折射贴图也得跟着每帧重画；裁剪只是少画一部分，材质、高光、折射都还是长满时那一份。
 // 整段弹簧在开场时一次算成关键帧交给浏览器播（Web Animations），不逐帧回 JS。
-// 关上走 CSS 动画（styles/nuxt-ui.css 的 liquid-menu-leave）：Reka 关菜单时会等 CSS 动画放完才卸载，
+// 关上走 CSS 动画（styles/menu.css 的 liquid-menu-leave）：Reka 关菜单时会等 CSS 动画放完才卸载，
 // JS 动画它看不见，会当场把菜单拿掉。
 
 // Glisse 用刚度 600、阻尼 46，要三百来毫秒才落定；桌面上右键菜单点得勤，用户试下来嫌慢。
@@ -60,98 +60,116 @@ function measure(element: HTMLElement) {
   };
 }
 
+// 正在长的菜单 → 叫停它的函数。模块级的一份：组件自己调 growLiquidMenu、应用又开着 animateLiquidMenus 时，
+// 同一块菜单只长一次
+const growing = new Map<HTMLElement, () => void>();
+
+const prefersReducedMotion = () =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /**
- * 盯着页面，匹配 selector 的菜单一出现就让它从锚点长出来。默认对 Nuxt UI 预设挂了
- * liquid-menu-panel 的下拉菜单和右键菜单（含子菜单）生效。减少动态效果时什么都不做。
+ * 让一块刚挂上的菜单从锚点长出来，返回叫停的函数（长完了再调什么也不做）。
+ * 组件在菜单内容挂上时调；用别的组件库的，交给 animateLiquidMenus 盯着页面调。
+ * 减少动态效果时什么都不做。
+ */
+export function growLiquidMenu(element: HTMLElement): () => void {
+  const existing = growing.get(element);
+  if (existing) return existing;
+  if (prefersReducedMotion()) return () => {};
+  // 一挂上就先整块裁掉：定位前还不知道锚点在哪，露出来哪怕一帧都是一整张菜单闪一下。
+  // data-growing 期间不画外投影（styles/menu.css），长满后再淡进来，不会啪一下出现
+  element.setAttribute("data-growing", "");
+  element.style.clipPath = "inset(50%)";
+  let parts: HTMLElement[] = [];
+  let animations: Animation[] = [];
+  let frame = 0;
+  let waited = 0;
+  let closing: MutationObserver | null = null;
+
+  const release = () => {
+    cancelAnimationFrame(frame);
+    closing?.disconnect();
+    if (growing.get(element) === cancel) growing.delete(element);
+  };
+  // 长满：动画放完自己退场（不保留终值），元素回到样式表说了算；撤掉 data-growing，投影淡进来
+  const finish = () => {
+    release();
+    element.style.removeProperty("clip-path");
+    element.removeAttribute("data-growing");
+    for (const part of parts) part.style.removeProperty("transform-origin");
+  };
+  // 长到一半就被关上：把这一帧的样子钉成内联样式再停掉动画，关闭动画从这个样子淡出去（像 Mac 的菜单）。
+  // 不钉的话 Web Animations 的值压在 CSS 动画上面，淡出要等它放完才看得见
+  const freeze = () => {
+    for (const animation of animations) {
+      try {
+        animation.commitStyles();
+      } catch {
+        // 元素已经不在页面上，钉不了也无所谓，它马上就被卸载
+      }
+      animation.cancel();
+    }
+    // 缩放中心留着：钉住的 scale 还要以锚点为中心淡出，撤掉就会跳到正中
+    release();
+  };
+  function cancel(): void {
+    if (growing.get(element) !== cancel) return;
+    for (const animation of animations) animation.cancel();
+    finish();
+  }
+  growing.set(element, cancel);
+
+  const start = () => {
+    const geometry = measure(element);
+    const timeline = growTimeline(sampleSpring(), STEP_MS, geometry);
+    if (!timeline.duration) return finish();
+    // 菜单项的缩放以锚点为中心：每个直接子元素按它自己的位置换算一次
+    parts = Array.from(element.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
+    for (const part of parts) {
+      part.style.transformOrigin = `${geometry.originX - part.offsetLeft}px ${geometry.originY - part.offsetTop}px`;
+    }
+    const options: KeyframeAnimationOptions = { duration: timeline.duration, easing: "linear" };
+    animations = [
+      element.animate(timeline.glass, options),
+      ...parts.map((part) => part.animate(timeline.content, options)),
+    ];
+    // 动画接管了裁剪，定位前那条整块裁掉的内联样式撤掉，放完不会留下来
+    element.style.removeProperty("clip-path");
+    closing = new MutationObserver(() => {
+      if (element.dataset.state === "closed") freeze();
+    });
+    closing.observe(element, { attributeFilter: ["data-state"] });
+    animations[0].finished.then(finish, () => {
+      // 被 freeze 或 cancel 取消：收尾已经在那边做了
+    });
+  };
+
+  let lastPlacement = "";
+  const waitForPlacement = () => {
+    // 还没放好就被关上（连点两下右键）：保持整块裁掉，让它跟着关闭动画走掉
+    if (!element.isConnected || element.dataset.state === "closed") return release();
+    const current = isPlaced(element) ? placement(element) : "";
+    if ((current && current === lastPlacement) || ++waited >= PLACEMENT_WAIT_FRAMES) return start();
+    lastPlacement = current;
+    frame = requestAnimationFrame(waitForPlacement);
+  };
+  frame = requestAnimationFrame(waitForPlacement);
+  return cancel;
+}
+
+/**
+ * 盯着页面，匹配 selector 的菜单一出现就让它从锚点长出来：给不用 Vuerre 菜单组件、
+ * 直接用组件库菜单的（比如 Nuxt UI 预设挂了 liquid-menu-panel 的下拉菜单和右键菜单）。
  */
 export function animateLiquidMenus(selector = ".liquid-menu-panel"): () => void {
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const growing = new Map<HTMLElement, () => void>();
-
-  function grow(element: HTMLElement): void {
-    if (growing.has(element) || reducedMotion.matches) return;
-    // 一挂上就先整块裁掉：定位前还不知道锚点在哪，露出来哪怕一帧都是一整张菜单闪一下。
-    // data-growing 期间不画外投影（styles/nuxt-ui.css），长满后再淡进来，不会啪一下出现
-    element.setAttribute("data-growing", "");
-    element.style.clipPath = "inset(50%)";
-    let parts: HTMLElement[] = [];
-    let animations: Animation[] = [];
-    let frame = 0;
-    let waited = 0;
-    let closing: MutationObserver | null = null;
-
-    const release = () => {
-      cancelAnimationFrame(frame);
-      closing?.disconnect();
-      growing.delete(element);
-    };
-    // 长满：动画放完自己退场（不保留终值），元素回到样式表说了算；撤掉 data-growing，投影淡进来
-    const finish = () => {
-      release();
-      element.style.removeProperty("clip-path");
-      element.removeAttribute("data-growing");
-      for (const part of parts) part.style.removeProperty("transform-origin");
-    };
-    // 长到一半就被关上：把这一帧的样子钉成内联样式再停掉动画，关闭动画从这个样子淡出去（像 Mac 的菜单）。
-    // 不钉的话 Web Animations 的值压在 CSS 动画上面，淡出要等它放完才看得见
-    const freeze = () => {
-      for (const animation of animations) {
-        try {
-          animation.commitStyles();
-        } catch {
-          // 元素已经不在页面上，钉不了也无所谓，它马上就被卸载
-        }
-        animation.cancel();
-      }
-      // 缩放中心留着：钉住的 scale 还要以锚点为中心淡出，撤掉就会跳到正中
-      release();
-    };
-    growing.set(element, () => {
-      for (const animation of animations) animation.cancel();
-      finish();
-    });
-
-    const start = () => {
-      const geometry = measure(element);
-      const timeline = growTimeline(sampleSpring(), STEP_MS, geometry);
-      if (!timeline.duration) return finish();
-      // 菜单项的缩放以锚点为中心：每个直接子元素按它自己的位置换算一次
-      parts = Array.from(element.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
-      for (const part of parts) {
-        part.style.transformOrigin = `${geometry.originX - part.offsetLeft}px ${geometry.originY - part.offsetTop}px`;
-      }
-      const options: KeyframeAnimationOptions = { duration: timeline.duration, easing: "linear" };
-      animations = [
-        element.animate(timeline.glass, options),
-        ...parts.map((part) => part.animate(timeline.content, options)),
-      ];
-      // 动画接管了裁剪，定位前那条整块裁掉的内联样式撤掉，放完不会留下来
-      element.style.removeProperty("clip-path");
-      closing = new MutationObserver(() => {
-        if (element.dataset.state === "closed") freeze();
-      });
-      closing.observe(element, { attributeFilter: ["data-state"] });
-      animations[0].finished.then(finish, () => {
-        // 被 freeze 取消：收尾已经在 freeze 里做了
-      });
-    };
-
-    let lastPlacement = "";
-    const waitForPlacement = () => {
-      // 还没放好就被关上（连点两下右键）：保持整块裁掉，让它跟着关闭动画走掉
-      if (!element.isConnected || element.dataset.state === "closed") return release();
-      const current = isPlaced(element) ? placement(element) : "";
-      if ((current && current === lastPlacement) || ++waited >= PLACEMENT_WAIT_FRAMES) return start();
-      lastPlacement = current;
-      frame = requestAnimationFrame(waitForPlacement);
-    };
-    frame = requestAnimationFrame(waitForPlacement);
-  }
+  const started = new Set<() => void>();
 
   function scan(node: Node): void {
     if (!(node instanceof Element)) return;
-    if (node.matches(selector) && node instanceof HTMLElement) grow(node);
-    node.querySelectorAll<HTMLElement>(selector).forEach(grow);
+    const found = node.matches(selector) ? [node] : [];
+    for (const element of [...found, ...node.querySelectorAll(selector)]) {
+      if (element instanceof HTMLElement) started.add(growLiquidMenu(element));
+    }
   }
 
   const observer = new MutationObserver((records) => {
@@ -161,7 +179,7 @@ export function animateLiquidMenus(selector = ".liquid-menu-panel"): () => void 
 
   return () => {
     observer.disconnect();
-    for (const finish of [...growing.values()]) finish();
+    for (const cancel of started) cancel();
+    started.clear();
   };
 }
-

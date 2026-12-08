@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { LiquidContextMenu } from "vuerre";
 import {
   canOpenTaskLocally,
   openTaskFile,
@@ -10,7 +11,6 @@ import {
 import { useTransferStore } from "../stores/transferStore";
 import { useUiStore } from "../stores/uiStore";
 import { localizeError } from "../utils/appError";
-import { compactMenuUi } from "../config/menuUi";
 import TransferTaskIcon from "./TransferPanel/TransferTaskIcon.vue";
 
 const { t } = useI18n();
@@ -276,7 +276,7 @@ function formatTaskTime(timestamp) {
       icon="i-lucide-database" :title="localizeError(transferStore.historyError)"
       :actions="[{ label: t('common.retry'), icon: 'i-lucide-refresh-cw', onClick: () => transferStore.retryHistoryStorage() }]" />
 
-    <UContextMenu :items="contextMenuItems" size="xs" :ui="compactMenuUi">
+    <LiquidContextMenu :items="contextMenuItems">
       <div class="transfer-list" @contextmenu="prepareContextMenu">
         <p v-if="!transferStore.hasTasks && !transferStore.historyIsLoading" class="transfer-empty">
           <UIcon name="i-lucide-inbox" class="transfer-empty-icon" />
@@ -353,7 +353,7 @@ function formatTaskTime(timestamp) {
           </span>
         </article>
       </div>
-    </UContextMenu>
+    </LiquidContextMenu>
   </aside>
 </template>
 

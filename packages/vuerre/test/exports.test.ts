@@ -13,7 +13,10 @@ describe("入口", () => {
   it("导出应用要用的全部 API", () => {
     for (const name of [
       "animateLiquidMenus",
+      "attachLiquidGlass",
       "autoAttachLiquidGlass",
+      "formatKbds",
+      "growLiquidMenu",
       "measureBox",
       "prefersReducedMotion",
       "setLiquidGlassStrengthFor",
@@ -24,10 +27,11 @@ describe("入口", () => {
     ] as const) {
       assert.equal(typeof vuerre[name], "function", name);
     }
-    for (const name of ["vLiquidGlass", "vLiquidStretch", "GLASS_CLEAR", "GLASS_REGULAR", "GLASS_THICK"] as const) {
+    for (const name of ["vLiquidGlass", "vLiquidStretch", "GLASS_CLEAR", "GLASS_REGULAR", "GLASS_THICK", "LiquidMenu", "LiquidContextMenu"] as const) {
       assert.equal(typeof vuerre[name], "object", name);
     }
     assert.equal(typeof vuerre.supportsLiquidRefraction, "boolean");
+    assert.equal(typeof vuerre.liquidIconKey, "symbol");
   });
 
   it("三档预设都是薄透镜，越厚越糊", () => {

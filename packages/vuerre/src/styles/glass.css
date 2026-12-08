@@ -304,6 +304,8 @@
   --lg-menu-specular: 0.6;
   --lg-menu-highlight: rgb(60 60 67 / 0.09);
   --lg-menu-separator: rgb(60 60 67 / 0.15);
+  /* 菜单里删除这类动作的字色：iOS 的 systemRed（Glisse 同值），用库的应用可以接到自己的危险色上 */
+  --lg-destructive: #ff383c;
   /* 浅色遮罩只压一点：0.18 的深灰会把近白的界面整片压成中灰，弹窗透出去看到的也是这片灰。
      和背景拉开层次主要靠遮罩的 3px 模糊和弹窗的投影 */
   --lg-scrim: rgb(var(--lg-shadow-rgb) / 0.08);
@@ -322,6 +324,7 @@
   --lg-menu-specular: 0.35;
   --lg-menu-highlight: rgb(235 235 245 / 0.13);
   --lg-menu-separator: rgb(235 235 245 / 0.16);
+  --lg-destructive: #ff4245;
 }
 
 /* 定位只加给菜单和提示：它们在 Reka 的浮层包装器里是静态流，需要一个定位祖先托住 ::after 高光层。

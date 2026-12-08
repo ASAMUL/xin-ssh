@@ -1,0 +1,53 @@
+import { defineComponent, h, type PropType } from "vue";
+import { DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
+import { DROPDOWN_KIT, MenuPanel } from "./menu-panel.ts";
+import type { MenuEntries } from "./menu-entries.ts";
+
+// 点按钮弹出的玻璃菜单。默认插槽放触发按钮（as-child：按钮自己就是触发器，不多包一层），
+// 菜单从按钮那条边的一滴玻璃长出来（menu-grow.ts）。键盘、焦点、点外面关、子菜单、碰到窗口边翻面，都交给 Reka
+//
+//   <LiquidMenu :items="items" :content="{ align: 'end' }">
+//     <button class="liquid-glass">⋯</button>
+//   </LiquidMenu>
+
+// 和 Nuxt UI 的下拉菜单同一套默认：往下开、离按钮 8px、离窗口边至少 8px；方向键到头绕回第一行（像系统菜单）
+const CONTENT_DEFAULTS = { side: "bottom", sideOffset: 8, collisionPadding: 8, loop: true };
+
+export const LiquidMenu = defineComponent({
+  name: "LiquidMenu",
+  inheritAttrs: false,
+  props: {
+    items: { type: Array as PropType<MenuEntries>, default: () => [] },
+    /** 交给 Reka 的 DropdownMenuContent：side、align、sideOffset、onCloseAutoFocus…… */
+    content: { type: Object as PropType<Record<string, unknown>>, default: undefined },
+    // 不传就由菜单自己管开关；要从外面控制就 v-model:open
+    open: { type: Boolean, default: undefined },
+    defaultOpen: { type: Boolean, default: false },
+    modal: { type: Boolean, default: true },
+    disabled: { type: Boolean, default: false },
+  },
+  emits: {
+    "update:open": (_open: boolean) => true,
+  },
+  setup(props, { slots, attrs, emit }) {
+    return () =>
+      h(
+        DropdownMenuRoot,
+        {
+          open: props.open,
+          defaultOpen: props.defaultOpen,
+          modal: props.modal,
+          "onUpdate:open": (open: boolean) => emit("update:open", open),
+        },
+        {
+          default: ({ open }: { open: boolean }) => [
+            // class、style 这些落在触发按钮上（菜单本体在 portal 里，挂不到这儿）
+            slots.default
+              ? h(DropdownMenuTrigger, { ...attrs, asChild: true, disabled: props.disabled }, () => slots.default?.({ open }))
+              : null,
+            h(MenuPanel, { kit: DROPDOWN_KIT, items: props.items, content: { ...CONTENT_DEFAULTS, ...props.content } }),
+          ],
+        },
+      );
+  },
+});

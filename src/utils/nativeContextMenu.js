@@ -2,7 +2,7 @@
 export const EDITABLE_TARGETS = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 
 // WebView 自带的右键菜单里有「刷新」「返回」「打印」，误点「刷新」整个前端重载，所有会话跟着丢。
-// 其余地方要么由 UContextMenu 接管，要么什么都不弹。
+// 其余地方要么由 LiquidContextMenu（Vuerre，底下是 Reka 的右键菜单）接管，要么什么都不弹。
 // 挂在 window 的冒泡阶段：Reka 的菜单触发器要等一个微任务才 preventDefault，而浏览器在相邻两个监听器之间
 // 会清空微任务，轮到这里时菜单开没开已经看得出来
 export function suppressNativeContextMenu() {

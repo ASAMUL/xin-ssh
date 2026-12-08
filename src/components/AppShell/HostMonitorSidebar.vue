@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { LiquidMenu } from "vuerre";
 import MetricSparkline from "../Monitor/MetricSparkline.vue";
 import MonitorMeter from "../Monitor/MonitorMeter.vue";
 import SystemInfoModal from "../Monitor/SystemInfoModal.vue";
@@ -171,7 +172,7 @@ function openDetails(tab) {
   <aside class="host-monitor-sidebar liquid-rim" :aria-label="t('monitor.hostOverview')">
     <header class="monitor-header">
       <h2>{{ t("monitor.hostOverview") }}</h2>
-      <UDropdownMenu :items="menuItems" size="sm" :content="{ align: 'end' }">
+      <LiquidMenu :items="menuItems" :content="{ align: 'end' }">
         <UButton
           color="neutral"
           variant="ghost"
@@ -181,7 +182,7 @@ function openDetails(tab) {
           :aria-label="t('home.moreActions')"
           :title="t('home.moreActions')"
         />
-      </UDropdownMenu>
+      </LiquidMenu>
     </header>
 
     <div class="monitor-scroll">

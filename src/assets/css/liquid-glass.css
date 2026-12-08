@@ -16,6 +16,8 @@
   --lg-ink-rgb: var(--xin-ink-rgb);
   --lg-accent-rgb: var(--xin-accent-rgb);
   --lg-sheet-radius: var(--xin-radius-xl);
+  /* 菜单里的删除这类动作用 Nuxt UI 的 error 色：和对话框里红色按钮、Toast 的报错是同一个红 */
+  --lg-destructive: var(--ui-error);
 
   /* 选中态的玻璃水滴：一颗带淡樱色的亮玻璃（参考图里「连接」「全部」的那种粉胶囊），
      不发粉光——投影仍是中性的，樱色只在水滴本身和上面的文字 */

@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Star } from "@respeak/lucide-motion-vue";
+import { LiquidContextMenu, LiquidMenu } from "vuerre";
 import MotionIcon from "../MotionIcon.vue";
 import OsIconTile from "../ConnectionManager/OsIconTile.vue";
 import { resolveProfileOsIcon } from "../../config/osIcons";
@@ -54,11 +55,10 @@ function address(profile) {
         </tr>
       </thead>
       <tbody ref="tableBody" :class="{ sortable }">
-        <UContextMenu
+        <LiquidContextMenu
           v-for="{ profile, groupName, status, menuItems } in rows"
           :key="profile.id"
           :items="menuItems"
-          size="xs"
         >
           <tr :class="status" :data-sort-id="profile.id">
             <td class="col-name">
@@ -116,10 +116,9 @@ function address(profile) {
                 :title="t('sidebar.editConnection')"
                 @click="emit('edit', profile.id)"
               />
-              <UDropdownMenu
+              <LiquidMenu
                 v-if="menuItems?.length"
                 :items="menuItems"
-                size="xs"
                 :content="{ align: 'end' }"
               >
                 <UButton
@@ -130,10 +129,10 @@ function address(profile) {
                   :aria-label="t('home.moreActions')"
                   :title="t('home.moreActions')"
                 />
-              </UDropdownMenu>
+              </LiquidMenu>
             </td>
           </tr>
-        </UContextMenu>
+        </LiquidContextMenu>
       </tbody>
     </table>
   </div>

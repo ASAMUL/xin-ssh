@@ -12,8 +12,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { useUiStore } from "../../stores/uiStore";
 import { useCredentialStore } from "../../stores/credentialStore";
 import { useTerminalContextMenu } from "../../composables/useTerminalContextMenu";
-import { compactMenuUi } from "../../config/menuUi";
-import { GLASS_REGULAR } from "vuerre";
+import { GLASS_REGULAR, LiquidContextMenu } from "vuerre";
 import { localizeError } from "../../utils/appError";
 import { usesSavedCredentials } from "../../utils/authentication";
 import { isLocalSession } from "../../utils/sessionKind";
@@ -627,10 +626,8 @@ async function savePendingCredential() {
         </div>
       </header>
 
-      <UContextMenu
+      <LiquidContextMenu
         :items="terminalMenuItems"
-        size="xs"
-        :ui="compactMenuUi"
         :content="{ onCloseAutoFocus: restoreTerminalFocus }"
         @update:open="syncTerminalMenu"
       >
@@ -748,7 +745,7 @@ async function savePendingCredential() {
             <span>{{ activeSession.error }}</span>
           </div>
         </div>
-      </UContextMenu>
+      </LiquidContextMenu>
 
       <Transition name="snippet-slide">
         <SnippetPanel v-if="isSnippetsOpen" @close="isSnippetsOpen = false" />

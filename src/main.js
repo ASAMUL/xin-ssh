@@ -16,10 +16,10 @@ import "@fontsource/space-mono/400.css";
 import "@fontsource/space-mono/700.css";
 import "./assets/css/main.css";
 
-import { addCollection } from "@iconify/vue";
+import { Icon, addCollection } from "@iconify/vue";
 import lucideIcons from "@iconify-json/lucide/icons.json";
 import osIcons from "virtual:os-icons";
-import { createApp } from "vue";
+import { createApp, h } from "vue";
 import { createPinia } from "pinia";
 import { createRouter, createWebHashHistory } from "vue-router";
 import App from "./App.vue";
@@ -28,8 +28,8 @@ import { applyAppearanceMode } from "./utils/appearanceMode";
 import { suppressNativeContextMenu } from "./utils/nativeContextMenu";
 import {
   GLASS_THICK,
-  animateLiquidMenus,
   autoAttachLiquidGlass,
+  liquidIconKey,
   trackLiquidGlassPointer,
   trackLiquidGlassPress,
   vLiquidGlass,
@@ -75,14 +75,15 @@ app.use(ui);
 app.directive("liquid-glass", vLiquidGlass);
 // 分段切换里的选中水滴换位时拉伸回弹
 app.directive("liquid-stretch", vLiquidStretch);
+// Vuerre 组件（玻璃菜单）里的图标交给 Iconify 画，和 Nuxt UI 的 UIcon 同一条路：
+// 名字去掉 i- 前缀（i-lucide-copy → lucide-copy），图标集是上面 addCollection 注册的离线那份
+app.provide(liquidIconKey, (name) => h(Icon, { icon: name.replace(/^i-/, "") }));
 app.mount("#app");
 
 suppressNativeContextMenu();
 trackLiquidGlassPointer();
 // 可点的玻璃按住时鼓起、拖动时被拉长并跟着指针，松手弹回
 trackLiquidGlassPress();
-// 下拉菜单、右键菜单打开时从锚点（指针那一点 / 按钮那条边）的一滴玻璃长出来
-animateLiquidMenus();
 
 // 弹出层才是真正展示玻璃的地方：它们浮在卡片、终端、文件列表上，边缘的弯折最明显。
 // 菜单、对话框都是厚档：边缘和控件胶囊一样是薄透镜，背后糊得最重（底色和亮度压缩见 vuerre/glass.css 的弹出层）。

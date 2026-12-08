@@ -10,7 +10,7 @@ import { useTransferStore } from "../../stores/transferStore";
 import { useUiStore } from "../../stores/uiStore";
 import { useSessionLatency } from "../../composables/useSessionLatency";
 import { formatUptimeShort, latencyLevel } from "../../utils/formatMetrics";
-import { GLASS_REGULAR } from "vuerre";
+import { GLASS_REGULAR, LiquidMenu } from "vuerre";
 import { isLocalSession } from "../../utils/sessionKind";
 
 const { t } = useI18n();
@@ -59,7 +59,7 @@ const forwardMenuItems = computed(() => forwards.value.map((forward) => [
   {
     label: t("statusBar.forwardStop"),
     icon: "i-lucide-circle-stop",
-    color: "error",
+    destructive: true,
     onSelect: () => sessionStore.stopForward(session.value.id, forward.localPort).catch((error) => uiStore.setError(error)),
   },
 ]));
@@ -105,7 +105,7 @@ async function copyForwardAddress(forward) {
       {{ t("statusBar.transfers") }}
       <strong>{{ transferStore.summary.activeCount }}</strong>
     </UButton>
-    <UDropdownMenu v-if="forwards.length" :items="forwardMenuItems" :content="{ side: 'top', align: 'start' }">
+    <LiquidMenu v-if="forwards.length" :items="forwardMenuItems" :content="{ side: 'top', align: 'start' }">
       <UButton
         class="status-item status-forwards"
         color="neutral"
@@ -117,7 +117,7 @@ async function copyForwardAddress(forward) {
         {{ t("statusBar.forwards") }}
         <strong>{{ forwards.length }}</strong>
       </UButton>
-    </UDropdownMenu>
+    </LiquidMenu>
 
     <span class="status-spacer"></span>
     <span v-if="connectedFor" class="status-item" :title="t(isLocal ? 'localTerminal.runningHint' : 'statusBar.connectedHint')">

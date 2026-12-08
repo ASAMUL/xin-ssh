@@ -51,3 +51,17 @@ export function pressPose({ dx, dy, width, height }: PressDrag): PressPose {
     scaleY: base * (1 + stretchY - stretchX / 2),
   };
 }
+
+// 按住整块菜单拖动时，菜单跟着指针挪的那一点（照 Glisse）：越拖越拽不动，最多 7px。
+// 菜单是一大块要读字的面板，只许它被指针「拽」一下，不能像按钮那样被拉长、鼓起
+const MENU_PULL_MAX_PX = 7;
+const MENU_PULL_RATE = 0.12;
+
+export function menuPull(distance: number): number {
+  return Math.sign(distance) * MENU_PULL_MAX_PX * (1 - Math.exp((-Math.abs(distance) * MENU_PULL_RATE) / MENU_PULL_MAX_PX));
+}
+
+// 按下时菜单鼓起的比例：长边多出 5px（不到 200px 的小菜单按 200 算，免得小菜单一按就弹得太明显）
+export function menuPressScale(width: number, height: number): number {
+  return 1 + 5 / Math.max(width, height, 200);
+}

@@ -19,6 +19,7 @@
     ".": "./src/index.ts",
     "./nuxt-ui": "./src/nuxt-ui.ts",
     "./glass.css": "./src/styles/glass.css",
+    "./menu.css": "./src/styles/menu.css",
     "./nuxt-ui.css": "./src/styles/nuxt-ui.css"
   },
   "publishConfig": {
@@ -34,6 +35,7 @@
         "default": "./dist/nuxt-ui.js"
       },
       "./glass.css": "./dist/styles/glass.css",
+      "./menu.css": "./dist/styles/menu.css",
       "./nuxt-ui.css": "./dist/styles/nuxt-ui.css",
       "./package.json": "./package.json"
     }
@@ -48,9 +50,11 @@
   },
   "peerDependencies": {
     "motion-v": "^2.10.0",
+    "reka-ui": "^2.11.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {
+    "reka-ui": "2.11.0",
     "typescript": "6.0.3"
   }
 }
