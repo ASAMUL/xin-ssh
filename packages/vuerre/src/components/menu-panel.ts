@@ -18,7 +18,9 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
+  injectDropdownMenuRootContext,
 } from "reka-ui";
+import { prefersReducedMotion } from "../lens.ts";
 import { useIconRenderer } from "./icon.ts";
 import { MenuSurface } from "./menu-surface.ts";
 import { formatKbds, hasIcons, menuGroups, type MenuEntries, type MenuItem } from "./menu-entries.ts";
@@ -80,9 +82,15 @@ export const MenuPanel: Component = defineComponent({
     /** 交给 Reka 内容组件的属性（side、align、sideOffset、onCloseAutoFocus……） */
     content: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
     sub: { type: Boolean, default: false },
+    /** 从下拉菜单的触发按钮里变出来：卡片盖在按钮上打开（只给 LiquidMenu 的第一层） */
+    morph: { type: Boolean, default: false },
   },
   setup(props) {
     const renderIcon = useIconRenderer();
+    const dropdown = props.morph ? injectDropdownMenuRootContext(null) : null;
+    // 盖住按钮要往回退的距离：打开那一刻量按钮的高度。关的时候不重量——
+    // 倒放期间卡片还在，这时把偏移改回去，Reka 会把它挪回按钮下面，变回去的那一滴就对不上按钮了
+    let overlap = 0;
 
     const row = (item: MenuItem, iconColumn: boolean, submenu: boolean): VNodeChild[] => [
       iconColumn ? h("span", { class: "liquid-menu-item-icon", "aria-hidden": "true" }, item.icon ? [renderIcon(item.icon)] : []) : null,
@@ -118,9 +126,17 @@ export const MenuPanel: Component = defineComponent({
       const groups = menuGroups(props.items);
       const iconColumn = hasIcons(groups);
       const Content = props.sub ? kit.SubContent : kit.Content;
+      // 减少动态效果时不变形，菜单照常开在按钮下面（content 里给的 sideOffset）
+      const morph = Boolean(dropdown) && !prefersReducedMotion();
+      let content = props.content;
+      if (morph && dropdown) {
+        if (dropdown.open.value) overlap = -(dropdown.triggerElement.value?.offsetHeight ?? 0);
+        // 往下开时卡片顶边退到按钮顶边；Reka 翻到上面时同一个偏移让卡片底边落在按钮底边
+        content = { ...content, sideOffset: overlap };
+      }
       return h(kit.Portal, null, () =>
-        h(Content, { ...props.content, class: "liquid-menu liquid-menu-panel" }, () =>
-          h(MenuSurface, null, () =>
+        h(Content, { ...content, class: "liquid-menu liquid-menu-panel" }, () =>
+          h(MenuSurface, { morph }, () =>
             groups.map((group, groupIndex) =>
               h(kit.Group, { key: groupIndex, class: "liquid-menu-group" }, () =>
                 group.map((item, index) => entry(item, index, iconColumn)),

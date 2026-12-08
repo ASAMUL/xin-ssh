@@ -20,7 +20,7 @@ Vuerre is a skin first. It puts glass on plain elements or on the components of 
 - **`autoAttachLiquidGlass()`**: adds refraction to glass that a library renders into a portal, such as menus and dialogs.
 - **`animateLiquidMenus()`**: menus open as a drop of glass at the pointer, or at the edge of their trigger, and grow into the card while the items come into focus.
 - **`useLiquidLens()`**: the magnifying lens that lifts out of a segmented control while it's held.
-- **`LiquidMenu` and `LiquidContextMenu`**: glass menus that grow out of a drop, with one highlight that slides between rows and a card that gives a little under a press-and-drag.
+- **`LiquidMenu` and `LiquidContextMenu`**: glass menus with one highlight that slides between rows and a card that gives a little under a press-and-drag. A `LiquidMenu` opens over its button and morphs out of it, as menus do on iOS; a context menu grows out of a drop at the pointer.
 
 ## Install
 
@@ -87,6 +87,8 @@ const items = [
 ```
 
 `items` is a list of items, or a list of groups with a line between them. An item can have a `label`, an `icon`, `kbds`, `destructive`, `disabled`, `children` (a submenu), `type: "label"` or `type: "separator"`, and `onSelect`. `content` is passed to Reka's menu content (`side`, `align`, `onCloseAutoFocus`, …).
+
+A `LiquidMenu` covers its button while it's open: the button draws in, falls away as a drop leaning back towards where it was, and fills out into the card; closing runs it back. It lines up with the button's edge given by `align`, and rises from the button's foot instead when there's no room below. Set `:morph="false"` to open it below the button instead. The menu also opens below the button when it opens to the side or you give it a `sideOffset`, and when the user prefers reduced motion.
 
 Icons given as names are drawn by whatever you provide, so Vuerre doesn't tie you to an icon set:
 

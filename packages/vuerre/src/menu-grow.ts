@@ -1,5 +1,6 @@
 import { spring } from "motion-v";
 import { growTimeline } from "./menu-grow-frame.ts";
+import { whenPlaced } from "./menu-placement.ts";
 
 // 菜单打开时从锚点那一点长出来（每一帧长什么样见 menu-grow-frame.ts）。
 // 玻璃不改尺寸，只用 clip-path 裁出这一帧露出来的那块：改尺寸会让菜单项重新排版、定位重算，
@@ -14,9 +15,6 @@ import { growTimeline } from "./menu-grow-frame.ts";
 const GROW_SPRING = { stiffness: 1200, damping: 66, mass: 1 };
 // 关键帧的采样步长：120Hz 屏上相邻两帧之间也有一个采样点，帧与帧之间线性插值看不出折线
 const STEP_MS = 1000 / 120;
-// 等定位最多等这么多帧，之后不管有没有放好都开始长：别的组件库没有 Reka 那个「定位完成」的信号，也不至于一直藏着
-const PLACEMENT_WAIT_FRAMES = 12;
-
 // 弹簧进度只和弹簧参数有关、和菜单多大无关，第一次打开时采样一次，之后复用
 let springProgress: number[] | null = null;
 
@@ -31,19 +29,6 @@ function sampleSpring(): number[] {
   }
   springProgress = samples;
   return samples;
-}
-
-// Reka 在算好位置之前，给菜单内联一条 animation: none，同时把外层包装挪到屏幕外；算好就撤掉
-function isPlaced(element: HTMLElement): boolean {
-  return element.style.animation !== "none";
-}
-
-// 「放好」还不够，要等位置稳住：右键菜单第一次打开时，Reka 先拿整个触发区域（比如整块终端）当参照定位一次，
-// 下一帧才换成指针那一点重新定位（它的「按指针定位」开关是在菜单打开之后才切的）。
-// 按第一次的位置读锚点，菜单就会从离指针老远的那个角长出来；之后再右键开关已经切好，所以只有第一次错。
-// 外层包装的位移（Reka 写在内联 transform 上）和算出来的 transform-origin 连续两帧一样，才算稳住
-function placement(element: HTMLElement): string {
-  return `${element.parentElement?.style.transform ?? ""}|${getComputedStyle(element).transformOrigin}`;
 }
 
 function measure(element: HTMLElement) {
@@ -82,12 +67,11 @@ export function growLiquidMenu(element: HTMLElement): () => void {
   element.style.clipPath = "inset(50%)";
   let parts: HTMLElement[] = [];
   let animations: Animation[] = [];
-  let frame = 0;
-  let waited = 0;
+  let stopWaiting = () => {};
   let closing: MutationObserver | null = null;
 
   const release = () => {
-    cancelAnimationFrame(frame);
+    stopWaiting();
     closing?.disconnect();
     if (growing.get(element) === cancel) growing.delete(element);
   };
@@ -144,16 +128,8 @@ export function growLiquidMenu(element: HTMLElement): () => void {
     });
   };
 
-  let lastPlacement = "";
-  const waitForPlacement = () => {
-    // 还没放好就被关上（连点两下右键）：保持整块裁掉，让它跟着关闭动画走掉
-    if (!element.isConnected || element.dataset.state === "closed") return release();
-    const current = isPlaced(element) ? placement(element) : "";
-    if ((current && current === lastPlacement) || ++waited >= PLACEMENT_WAIT_FRAMES) return start();
-    lastPlacement = current;
-    frame = requestAnimationFrame(waitForPlacement);
-  };
-  frame = requestAnimationFrame(waitForPlacement);
+  // 还没放好就被关上（连点两下右键）：保持整块裁掉，让它跟着关闭动画走掉
+  stopWaiting = whenPlaced(element, start, release);
   return cancel;
 }
 

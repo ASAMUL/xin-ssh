@@ -1,10 +1,12 @@
 import { animate } from "motion-v";
+import { injectDropdownMenuRootContext } from "reka-ui";
 import { defineComponent, h, onBeforeUnmount, onMounted, ref } from "vue";
 import { GLASS_THICK, attachLiquidGlass } from "../glass.ts";
 import { growLiquidMenu } from "../menu-grow.ts";
+import { morphLiquidMenu } from "../menu-morph.ts";
 import { menuPressScale, menuPull } from "../press-pose.ts";
 
-// 菜单卡片里那层可滚动的视口，同时管这张卡片「活着」期间的几件事：玻璃、长出来、滑动的高亮块、按住时的弹性。
+// 菜单卡片里那层可滚动的视口，同时管这张卡片「活着」期间的几件事：玻璃、长出来（或从按钮里变出来）、滑动的高亮块、按住时的弹性。
 // 它渲染在 Reka 的菜单内容里，跟内容同生同灭（Reka 开菜单时挂上、关菜单的动画放完才卸下），
 // 所以在这里挂、在这里拆，不用再盯 DOM。
 
@@ -116,10 +118,25 @@ function flexOnPress(card: HTMLElement): () => void {
 
 export const MenuSurface = defineComponent({
   name: "LiquidMenuSurface",
-  setup(_, { slots }) {
+  props: {
+    /** 从下拉菜单的触发按钮里变出来（只给 LiquidMenu 的第一层；子菜单、右键菜单还是从锚点长出来） */
+    morph: { type: Boolean, default: false },
+  },
+  setup(props, { slots }) {
     const viewport = ref<HTMLElement | null>(null);
     const plate = ref<HTMLElement | null>(null);
+    const drop = ref<HTMLElement | null>(null);
+    const glyph = ref<HTMLElement | null>(null);
     const teardown: (() => void)[] = [];
+    // 触发按钮从 Reka 下拉菜单的根上下文里拿：内容虽然传送到了 body，组件树上还在根底下
+    const dropdown = props.morph ? injectDropdownMenuRootContext(null) : null;
+
+    // 变得出来就变，变不出来（没有按钮、按钮没被盖住）就长出来
+    const enter = (card: HTMLElement, content: HTMLElement): (() => void) => {
+      const trigger = dropdown?.triggerElement.value;
+      if (!trigger || !drop.value || !glyph.value) return growLiquidMenu(card);
+      return morphLiquidMenu(card, trigger, { drop: drop.value, glyph: glyph.value, content });
+    };
 
     onMounted(() => {
       const element = viewport.value;
@@ -128,7 +145,7 @@ export const MenuSurface = defineComponent({
       if (!element || !card || !plate.value) return;
       teardown.push(
         attachLiquidGlass(card, GLASS_THICK),
-        growLiquidMenu(card),
+        enter(card, element),
         slidePlate(element, plate.value),
         flexOnPress(card),
       );
@@ -138,10 +155,18 @@ export const MenuSurface = defineComponent({
       for (const undo of teardown.splice(0)) undo();
     });
 
-    return () =>
-      h("div", { ref: viewport, class: "liquid-menu-viewport" }, [
+    return () => {
+      const surface = h("div", { ref: viewport, class: "liquid-menu-viewport" }, [
         h("span", { ref: plate, class: "liquid-menu-plate", "aria-hidden": "true" }),
         slots.default?.(),
       ]);
+      if (!props.morph) return surface;
+      // 变形用的两样放在视口外面、直接挂在卡片上：视口变形时会被缩放、平移，它们得按卡片的坐标走
+      return [
+        h("span", { ref: drop, class: "liquid-menu-drop", "aria-hidden": "true" }),
+        h("span", { ref: glyph, class: "liquid-menu-glyph", "aria-hidden": "true" }),
+        surface,
+      ];
+    };
   },
 });

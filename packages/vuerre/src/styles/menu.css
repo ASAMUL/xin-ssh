@@ -37,8 +37,34 @@
   animation: none;
 }
 
-.liquid-menu-panel[data-growing] {
+.liquid-menu-panel:is([data-growing], [data-morphing]) {
   box-shadow: inset 0 0 0 0.5px var(--lg-menu-edge);
+}
+
+/* —— 下拉菜单：从按钮里变出来（menu-morph.ts）——
+   卡片盖在按钮上打开，这一滴是从卡片上裁出来的。裁出来的这一滴没有自己的边（卡片的高光贴着卡片的边），
+   .liquid-menu-drop 跟着它变形、画一圈边，落定时淡出，换回卡片按曲面算的高光；
+   .liquid-menu-glyph 放按钮图标的副本，跟着这一滴走一小段就糊掉。平时都不画 */
+.liquid-menu-drop,
+.liquid-menu-glyph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.liquid-menu-panel[data-morphing] > :is(.liquid-menu-drop, .liquid-menu-glyph) {
+  visibility: visible;
+}
+
+/* 一滴玻璃的轮廓：细亮边，上沿一道光、下沿一点回光（照 Glisse 变形时那一圈）。
+   Glisse 还往里铺一层 10px 的白，那是光晕，玻璃本身无色，不要 */
+.liquid-menu-drop {
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-menu-edge),
+    inset 0 1px 1px rgb(255 255 255 / 0.22),
+    inset 0 -1px 1px rgb(255 255 255 / 0.08);
 }
 
 /* —— 关上：原地淡出、往锚点收一点，不回弹（照 Glisse，五分之一秒）——
@@ -53,6 +79,20 @@
 
 .liquid-menu-panel[data-state="closed"] {
   animation: liquid-menu-leave 200ms ease-out forwards;
+}
+
+/* 从按钮里变出来的菜单关上时原路缩回按钮：倒放是 Web Animations 在播，Reka 看不见它，
+   挂一条同样长、什么都不改的 CSS 动画让 Reka 等着（时长由 menu-morph.ts 按弹簧算好写进来）。
+   缩回去的途中不接指针：卡片还盖在按钮上，别挡住紧接着的点击 */
+@keyframes liquid-menu-hold {
+  to {
+    visibility: visible;
+  }
+}
+
+.liquid-menu-panel[data-morph][data-state="closed"] {
+  animation: liquid-menu-hold var(--liquid-menu-leave-duration, 300ms) linear forwards;
+  pointer-events: none;
 }
 
 @keyframes liquid-menu-fade {
