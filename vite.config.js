@@ -33,6 +33,20 @@ function osIconCollection() {
   };
 }
 
+// 下拉菜单和右键菜单统一一套行的尺寸（样式在 assets/css/menu-items.css）。各处菜单用了 xs / sm / md 三档 size，
+// 行高、字号、图标大小各不一样，同一个应用里像三种菜单；这里只挂类名，
+// 未分层的规则会压过 size 变体给的 p-1.5 / text-xs / size-4 这些工具类
+const MENU_SLOTS = {
+  content: "liquid-menu menu-panel",
+  viewport: "menu-viewport",
+  group: "menu-group",
+  label: "menu-label",
+  separator: "menu-separator",
+  item: "menu-item",
+  itemLeadingIcon: "menu-item-icon",
+  itemTrailingIcon: "menu-item-trailing-icon",
+};
+
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [vue(),
@@ -47,8 +61,8 @@ export default defineConfig(async () => ({
       },
       // 所有浮在内容上的弹出层统一换成液态玻璃材质（类定义在 assets/css/liquid-glass.css，
       // 未分层规则会压过这些 slot 默认的 bg-default / ring / shadow 工具类）
-      dropdownMenu: { slots: { content: "liquid-menu" } },
-      contextMenu: { slots: { content: "liquid-menu" } },
+      dropdownMenu: { slots: MENU_SLOTS },
+      contextMenu: { slots: MENU_SLOTS },
       popover: { slots: { content: "liquid-menu" } },
       select: { slots: { content: "liquid-menu" } },
       selectMenu: { slots: { content: "liquid-menu" } },

@@ -355,19 +355,32 @@
 
 /* ————————————————————————————————————————————————————————————
    弹出层玻璃：三档里的「厚」档
-   菜单、弹层、Toast、提示、对话框要读成段的字，比条和栏实一些、模糊重一些；
+   菜单、弹层、Toast、提示、对话框要读成段的字，比条和栏实一些、模糊重一些。
+   对话框还是亮度压缩那一套；菜单类 2026-12 改成了模糊 + 饱和 + 中性底色（原因见下面 --lg-fill-popover）。
    边缘和高光线照旧（main.js 的 autoAttachLiquidGlass 按 GLASS_THICK 给它们生成），所以还是同一种玻璃。
    这些元素经 portal 挂在 body 下，只能写全局样式；由 vite.config.js 的
    Nuxt UI 主题配置统一挂上类名，组件里不用逐个加。
    ———————————————————————————————————————————————————————————— */
 :root {
-  /* 和常规档一样压亮度，区间更窄、贴着白那头：背后是暗终端还是亮卡片，透上来都只剩一层浅浅的颜色。
+  /* 对话框：和常规档一样压亮度，区间更窄、贴着白那头：背后是暗终端还是亮卡片，透上来都只剩一层浅浅的颜色。
      读字交给压缩，底色就不用再靠厚白雾撑——以前通透档要铺七成白，透出来的又是被遮罩压灰的背景，
      弹窗看着灰蒙蒙；现在背景先被提亮，白只留三成上下 */
   --lg-thick-lo: calc(0.74 + 0.12 * var(--xin-glass-tint));
   --lg-thick-hi: 0.99;
-  --lg-fill-popover: rgb(255 255 255 / calc(0.32 + 0.44 * var(--xin-glass-tint)));
   --lg-fill-sheet: rgb(250 250 253 / calc(0.28 + 0.54 * var(--xin-glass-tint)));
+  /* 菜单类（菜单、弹层、选择框、Toast、提示）不走上面那套压缩，照 Glisse 的配方：12px 模糊 + 1.5 倍饱和 + 一层中性底色。
+     压缩用的 contrast() 会把每个颜色往中灰拉，绿壁纸透上来成了灰绿，深色下再叠一层灰，菜单就是一块近乎不透明的灰板。
+     现在背后的颜色原样透上来，读字靠模糊（背后只剩柔和的色块）和六成的底色。
+     底色是纯中性灰 / 白，不带樱紫调：玻璃本身无色，带了色调整块菜单就是一层紫灰 */
+  --lg-fill-popover: rgb(255 255 255 / calc(0.6 + 0.3 * var(--xin-glass-tint)));
+  --lg-menu-tone: saturate(1);
+  /* 0.5px 发丝轮廓 + 一团又大又散的投影，没有外圈暗边：深色下「外黑内白」两道线叠出来就是一圈描边 */
+  --lg-menu-edge: rgb(0 0 0 / 0.08);
+  --lg-menu-shadow: rgb(25 25 35 / 0.12);
+  /* 菜单的高光线压下去：它是一大块要读字的面板，边缘亮了就成了画框 */
+  --lg-menu-specular: 0.6;
+  --lg-menu-highlight: rgb(60 60 67 / 0.09);
+  --lg-menu-separator: rgb(60 60 67 / 0.15);
   /* 浅色遮罩只压一点：0.18 的深灰会把近白的界面整片压成中灰，弹窗透出去看到的也是这片灰。
      和背景拉开层次主要靠遮罩的 3px 模糊和弹窗的投影（见 modal-forms.css） */
   --lg-scrim: rgb(var(--xin-shadow-rgb) / 0.08);
@@ -376,9 +389,16 @@
 .dark {
   --lg-thick-lo: calc(0.05 + 0.03 * var(--xin-glass-tint));
   --lg-thick-hi: calc(0.3 - 0.1 * var(--xin-glass-tint));
-  --lg-fill-popover: color-mix(in srgb, rgb(38 38 42 / 0.46), rgb(34 34 38 / 0.86) calc(var(--xin-glass-tint) * 100%));
   --lg-fill-sheet: color-mix(in srgb, rgb(30 30 32 / 0.46), rgb(26 26 28 / 0.9) calc(var(--xin-glass-tint) * 100%));
   --lg-scrim: rgb(0 0 0 / 0.36);
+  --lg-fill-popover: rgb(40 40 40 / calc(0.62 + 0.3 * var(--xin-glass-tint)));
+  /* 白字要背后暗一点：按比例压一成，绿的还是绿的、只是深一点；往黑里混或用 contrast 压，颜色就被洗成灰 */
+  --lg-menu-tone: brightness(0.9);
+  --lg-menu-edge: rgb(255 255 255 / 0.08);
+  --lg-menu-shadow: rgb(0 0 0 / 0.38);
+  --lg-menu-specular: 0.35;
+  --lg-menu-highlight: rgb(235 235 245 / 0.13);
+  --lg-menu-separator: rgb(235 235 245 / 0.16);
 }
 
 /* 定位只加给菜单和提示：它们在 Reka 的浮层包装器里是静态流，需要一个定位祖先托住 ::after 高光层。
@@ -404,6 +424,18 @@
   -webkit-backdrop-filter: blur(26px) saturate(1.45) var(--lg-tone);
 }
 
+/* 菜单类的材质（数值见上面 :root 的 --lg-menu-*）。写在共用规则后面、同样的优先级，后写的赢 */
+.liquid-menu,
+.liquid-tooltip {
+  --lg-tone: var(--lg-menu-tone);
+  --lg-specular-strength: var(--lg-menu-specular);
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-menu-edge),
+    0 12px 40px var(--lg-menu-shadow);
+  backdrop-filter: blur(12px) saturate(1.5) var(--lg-tone);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5) var(--lg-tone);
+}
+
 .liquid-menu {
   border-radius: 20px;
   background: var(--lg-fill-popover);
@@ -427,9 +459,8 @@
   background: var(--lg-fill-popover);
   box-shadow:
     inset 0 1px 0 var(--lg-edge-light),
-    inset 0 0 0 1px var(--lg-edge-inner),
-    0 0 0 1px var(--lg-edge-ink),
-    0 8px 20px -8px rgb(var(--xin-shadow-rgb) / 0.3);
+    inset 0 0 0 0.5px var(--lg-menu-edge),
+    0 8px 20px -8px var(--lg-menu-shadow);
 }
 
 /* 对话框背后的遮罩：只压暗一点、轻轻模糊，后面的界面要保留轮廓，
