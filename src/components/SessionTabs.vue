@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useI18n } from "vue-i18n";
 import QuickConnectMenu from "./AppShell/QuickConnectMenu.vue";
 import SessionTabIndicator from "./SessionTabIndicator.vue";
-import { GLASS_CLEAR, stretchIndicator } from "../directives/liquidGlass";
+import { GLASS_CLEAR, stretchIndicator } from "vuerre";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
 import { resolveProfileOsIcon } from "../config/osIcons";

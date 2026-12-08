@@ -13,7 +13,7 @@ import { useUiStore } from "../../stores/uiStore";
 import { useCredentialStore } from "../../stores/credentialStore";
 import { useTerminalContextMenu } from "../../composables/useTerminalContextMenu";
 import { compactMenuUi } from "../../config/menuUi";
-import { GLASS_REGULAR } from "../../directives/liquidGlass";
+import { GLASS_REGULAR } from "vuerre";
 import { localizeError } from "../../utils/appError";
 import { usesSavedCredentials } from "../../utils/authentication";
 import { isLocalSession } from "../../utils/sessionKind";

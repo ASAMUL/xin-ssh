@@ -1,4 +1,4 @@
-/* 分段控件 + 按住浮起的放大透镜（LiquidLensTabs.vue 专用，scoped 引入；透镜本身的样式在 liquid-glass.css 的 .liquid-lens）。
+/* 分段控件 + 按住浮起的放大透镜（LiquidLensTabs.vue 专用，scoped 引入；透镜本身的样式在 vuerre/glass.css 的 .liquid-lens）。
    胶囊的玻璃垫在底下一层兄弟元素上，不挂在控件本身：带 backdrop-filter 的祖先会成为 backdrop root，
    透镜就只看得到胶囊里的字、看不到背后的壁纸，原来的字从透镜的透明处露出来，和放大后的字叠成重影。
    现在透镜看到的是整片不透明的壁纸，放大后的画面能把底下原样的字整块盖住。 */

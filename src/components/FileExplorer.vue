@@ -33,7 +33,7 @@ import {
 } from "../utils/remotePath";
 import { TERMINAL_CWD_STATUS } from "../utils/terminalCwd";
 import { compactMenuUi } from "../config/menuUi";
-import { GLASS_REGULAR } from "../directives/liquidGlass";
+import { GLASS_REGULAR } from "vuerre";
 import { formatBytes } from "../utils/formatMetrics";
 import { describePermissions, summarizePermissions } from "../utils/filePermissions";
 import { COMPRESS_FORMATS, archiveStem, defaultArchiveName, isSingleFileGzip } from "../utils/archive";

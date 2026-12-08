@@ -6,28 +6,76 @@
 // 只有 Chromium 支持把 SVG 滤镜用在 backdrop-filter 上（Windows 的 WebView2 属于这一类）；
 // macOS / Linux 的 WebKit 不支持，那里保持 CSS 里的模糊玻璃回退，不会坏。
 
+/** 按住时浮起的放大镜：整颗往中心取样放大 zoom 倍，斜面那圈再往里多借 rimShift 像素 */
+export interface Magnifier {
+  zoom: number;
+  rimShift: number;
+  maxShift: number;
+}
+
+export interface GlassMapOptions {
+  width: number;
+  height: number;
+  radius: number;
+  bezel: number;
+  displacement?: boolean;
+  profile?: "snell" | "lens";
+  magnifier?: Magnifier | null;
+  dpr?: number;
+}
+
+export interface GlassMaps {
+  displacementUrl: string | null;
+  specularUrl: string;
+}
+
+export interface FilterOptions {
+  width: number;
+  height: number;
+  mapUrl: string | null;
+  scale: number;
+  blur: number;
+  saturation: number;
+  dispersion?: number;
+}
+
+interface PixelCanvas {
+  canvas: HTMLCanvasElement;
+  context: CanvasRenderingContext2D;
+  image: ImageData;
+}
+
+interface Edge {
+  depth: number;
+  nx: number;
+  ny: number;
+}
+
+// userAgentData 还没进 TypeScript 的 DOM 类型
+type NavigatorWithBrands = Navigator & { userAgentData?: { brands?: { brand: string }[] } };
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const REFRACTIVE_INDEX = 1.5;
 const PROFILE_SAMPLES = 128;
 
-export const supportsLiquidRefraction = typeof navigator !== "undefined"
-  && (navigator.userAgentData?.brands ?? []).some(({ brand }) => brand === "Chromium");
+export const supportsLiquidRefraction: boolean = typeof navigator !== "undefined"
+  && ((navigator as NavigatorWithBrands).userAgentData?.brands ?? []).some(({ brand }) => brand === "Chromium");
 
-let refractionProfile = null;
-let filterHost = null;
+let refractionProfile: number[] | null = null;
+let filterHost: SVGSVGElement | null = null;
 
 // 截面 y = ⁴√(1 - (1-x)⁴)，x 从边缘 0 走到斜面内沿 1
-function surfaceHeight(x) {
+function surfaceHeight(x: number): number {
   return (1 - (1 - x) ** 4) ** 0.25;
 }
 
-function surfaceSlope(x) {
+function surfaceSlope(x: number): number {
   const t = 1 - x;
   return t ** 3 / (1 - t ** 4) ** 0.75;
 }
 
 // 斜面上每一处的横向偏移只和「离边缘的距离」有关，先算一条归一化的 1D 曲线，逐像素查表
-function getRefractionProfile() {
+function getRefractionProfile(): number[] {
   if (refractionProfile) return refractionProfile;
   const samples = Array.from({ length: PROFILE_SAMPLES }, (_, index) => {
     const x = (index + 0.5) / PROFILE_SAMPLES;
@@ -41,7 +89,7 @@ function getRefractionProfile() {
 }
 
 // 同 GLSL 的 smoothstep：两端斜率为 0，高光丝往里收的时候不会在某个像素上突然断掉
-function smoothstep(edge0, edge1, x) {
+function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
@@ -50,7 +98,7 @@ function smoothstep(edge0, edge1, x) {
 // 弯折几乎全挤在最外一两个像素，斜面以内完全不动——中心看穿、只有一圈「厚边」；
 // 上面那条斯涅尔曲线又宽又缓，胶囊几乎整颗都在轻轻晃，看着像隔了层水而不是一块玻璃。
 // depth 夹进 [0, bezel]：越界时根号里会出负数，整张位移图跟着变 NaN
-function lensMagnitude(depth, bezel) {
+function lensMagnitude(depth: number, bezel: number): number {
   const x = 1 - Math.min(1, Math.max(0, depth / bezel));
   return 1 - Math.sqrt(1 - x * x);
 }
@@ -58,7 +106,7 @@ function lensMagnitude(depth, bezel) {
 // 圆角矩形的 SDF：返回离边缘的内侧距离和指向外侧的法线。
 // 圆角必须和 CSS border-radius 一样是正圆弧：12-02 那版混进过超椭圆，菜单、弹窗四角的高光丝
 // 落在 border-radius 裁切区外 1.5px，被整段切掉
-function roundedRectEdge(px, py, halfWidth, halfHeight, radius) {
+function roundedRectEdge(px: number, py: number, halfWidth: number, halfHeight: number, radius: number): Edge {
   const qx = Math.abs(px) - (halfWidth - radius);
   const qy = Math.abs(py) - (halfHeight - radius);
   const ox = Math.max(qx, 0);
@@ -94,11 +142,12 @@ const HIDPI_SPECULAR_MAX_AREA = 160_000;
 
 // neutral：位移图整张先铺成中性灰（128 = 零偏移），遍历时斜面以内的平坦区就能直接跳过。
 // 直接写像素缓冲，不在画布上 fillRect 再 getImageData 读回来——那一读要等 GPU 把画布同步回内存
-function mapCanvas(width, height, { neutral = false } = {}) {
+function mapCanvas(width: number, height: number, { neutral = false } = {}): PixelCanvas {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
+  if (!context) throw new Error("vuerre: 2D canvas is unavailable");
   const image = context.createImageData(width, height);
   if (neutral) {
     const { data } = image;
@@ -108,7 +157,7 @@ function mapCanvas(width, height, { neutral = false } = {}) {
   return { canvas, context, image };
 }
 
-function toDataUrl({ canvas, context, image }) {
+function toDataUrl({ canvas, context, image }: PixelCanvas): string {
   context.putImageData(image, 0, 0);
   return canvas.toDataURL("image/png");
 }
@@ -116,7 +165,7 @@ function toDataUrl({ canvas, context, image }) {
 // 高光图该按几倍像素生成。高光丝只有 1px 宽，1× 的图在 2× 屏上被拉伸插值就发虚，所以跟着设备像素比走；
 // 按 0.5 一档取整、封顶 2：125% / 175% 这类缩放不各占一份缓存，3× 屏的贴图也不至于大九倍。
 // 大玻璃一律 1×，原因见 HIDPI_SPECULAR_MAX_AREA
-export function getSpecularDpr(area, devicePixelRatio = globalThis.devicePixelRatio ?? 1) {
+export function getSpecularDpr(area: number, devicePixelRatio: number = globalThis.devicePixelRatio ?? 1): number {
   if (area > HIDPI_SPECULAR_MAX_AREA) return 1;
   return Math.min(2, Math.max(1, Math.round(devicePixelRatio * 2) / 2));
 }
@@ -128,12 +177,14 @@ export function getSpecularDpr(area, devicePixelRatio = globalThis.devicePixelRa
 // magnifier 不为空时是一颗放大镜（按住分段控件时浮起的那颗）：整颗往中心取样把底下放大 zoom 倍，
 // 斜面那圈再额外往里借 rimShift 像素，边缘弯得更狠——iOS 26 标签栏透镜「中间放大、越靠边越弯」的样子。
 // 两份位移叠起来按 maxShift 归一化，滤镜的 scale 取它的两倍
-function createGlassMaps({ width, height, radius, bezel, displacement, profile, magnifier, dpr }) {
+function createGlassMaps({
+  width, height, radius, bezel, displacement, profile, magnifier, dpr,
+}: Required<GlassMapOptions>): GlassMaps {
   const halfWidth = width / 2;
   const halfHeight = height / 2;
   const snellProfile = profile === "lens" ? null : getRefractionProfile();
 
-  let displacementMap = null;
+  let displacementMap: PixelCanvas | null = null;
   if (displacement) {
     // 斜面以内的平坦区位移为零，铺好中性灰就不用逐像素算 SDF——对话框几百像素见方，大半面积都在这里。
     // 放大镜整颗都在往中心取样，不能跳
@@ -234,12 +285,12 @@ function createGlassMaps({ width, height, radius, bezel, displacement, profile, 
 // 不必每次重画像素、重编码 PNG。Map 按插入顺序迭代，命中时删了重插就是「最近用过」，
 // 超出上限从最旧的一头淘汰；一张图几 KB 到几十 KB，48 张封顶。
 const MAP_CACHE_LIMIT = 48;
-const mapCache = new Map();
+const mapCache = new Map<string, GlassMaps>();
 
 export function getGlassMaps({
   width, height, radius, bezel, displacement = true, profile = "snell", magnifier = null,
   dpr = getSpecularDpr(width * height),
-}) {
+}: GlassMapOptions): GlassMaps {
   const key = [
     width, height, radius, bezel, displacement ? 1 : 0, profile, dpr,
     magnifier ? [magnifier.zoom, magnifier.rimShift, magnifier.maxShift].join("/") : "",
@@ -253,23 +304,27 @@ export function getGlassMaps({
 
   const maps = createGlassMaps({ width, height, radius, bezel, displacement, profile, magnifier, dpr });
   mapCache.set(key, maps);
-  if (mapCache.size > MAP_CACHE_LIMIT) mapCache.delete(mapCache.keys().next().value);
+  if (mapCache.size > MAP_CACHE_LIMIT) {
+    const oldest = mapCache.keys().next().value;
+    if (oldest !== undefined) mapCache.delete(oldest);
+  }
   return maps;
 }
 
 // 滤镜宿主不能 display:none——那样 Chromium 会当滤镜不存在
-function ensureFilterHost() {
+function ensureFilterHost(): SVGSVGElement {
   if (filterHost?.isConnected) return filterHost;
-  filterHost = document.createElementNS(SVG_NS, "svg");
-  filterHost.setAttribute("aria-hidden", "true");
-  filterHost.setAttribute("width", "0");
-  filterHost.setAttribute("height", "0");
-  filterHost.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
-  document.body.append(filterHost);
-  return filterHost;
+  const host = document.createElementNS(SVG_NS, "svg");
+  host.setAttribute("aria-hidden", "true");
+  host.setAttribute("width", "0");
+  host.setAttribute("height", "0");
+  host.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
+  document.body.append(host);
+  filterHost = host;
+  return host;
 }
 
-function svgElement(name, attributes) {
+function svgElement(name: string, attributes: Record<string, string | number>): SVGElement {
   const element = document.createElementNS(SVG_NS, name);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
   return element;
@@ -284,8 +339,8 @@ const CHANNEL_ONLY = {
 // 色散：真实玻璃对蓝光折得比红光狠，边缘会析出一道极淡的彩边。R / G / B 各按不同强度弯一次再拼回去。
 // 三个通道先各自压成不透明（colormatrix 在非预乘空间里算，颜色不会被 alpha 压暗）再相加，
 // 最后用中间那次的 alpha 裁回去——窗口是透明的（Tauri 里底下是 Mica），直接相加会把半透明的地方加成不透明的暗块。
-function dispersedDisplacement({ source, scale, dispersion }) {
-  const pass = (channel, factor) => [
+function dispersedDisplacement({ source, scale, dispersion }: { source: string; scale: number; dispersion: number }): SVGElement[] {
+  const pass = (channel: keyof typeof CHANNEL_ONLY, factor: number) => [
     svgElement("feDisplacementMap", {
       in: source,
       in2: "map",
@@ -309,7 +364,10 @@ function dispersedDisplacement({ source, scale, dispersion }) {
 
 // 先轻模糊再折射：模糊放在折射前，边缘的透镜弯折才保持清晰；blur 为 0 时直接跳过模糊节点，
 // 避免透明档和放大镜多走一遍采样而轻微发软。饱和度适度拉高是 Apple 材质「颜色透上来」的那股鲜
-export function upsertLiquidGlassFilter(id, { width, height, mapUrl, scale, blur, saturation, dispersion = 0 }) {
+export function upsertLiquidGlassFilter(
+  id: string,
+  { width, height, mapUrl, scale, blur, saturation, dispersion = 0 }: FilterOptions,
+): void {
   const host = ensureFilterHost();
   host.querySelector(`#${id}`)?.remove();
 
@@ -330,7 +388,7 @@ export function upsertLiquidGlassFilter(id, { width, height, mapUrl, scale, blur
       ? [svgElement("feGaussianBlur", { in: "SourceGraphic", stdDeviation: blur, edgeMode: "duplicate", result: "blurred" })]
       : []),
     svgElement("feImage", {
-      href: mapUrl, x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "map",
+      href: mapUrl ?? "", x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "map",
     }),
     ...(dispersion > 0
       ? dispersedDisplacement({ source, scale, dispersion })
@@ -344,12 +402,12 @@ export function upsertLiquidGlassFilter(id, { width, height, mapUrl, scale, blur
 
 // 按比例调折射强度（0 = 不弯，1 = 原样），不重建滤镜：放大镜从水滴里鼓起来时，弯折跟着一起长出来，
 // 落回去时退到 0，和底下的水滴无缝衔接。位移是线性的，缩放 scale 等于把放大倍数、边缘弯折、色散一起缩
-export function setLiquidGlassStrength(id, strength) {
-  filterHost?.querySelectorAll(`#${id} feDisplacementMap`).forEach((element) => {
+export function setLiquidGlassStrength(id: string, strength: number): void {
+  filterHost?.querySelectorAll<SVGElement>(`#${id} feDisplacementMap`).forEach((element) => {
     element.setAttribute("scale", String(Number(element.dataset.baseScale) * strength));
   });
 }
 
-export function removeLiquidGlassFilter(id) {
+export function removeLiquidGlassFilter(id: string): void {
   filterHost?.querySelector(`#${id}`)?.remove();
 }

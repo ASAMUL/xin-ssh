@@ -10,7 +10,7 @@ import { useTransferStore } from "../../stores/transferStore";
 import { useUiStore } from "../../stores/uiStore";
 import { useSessionLatency } from "../../composables/useSessionLatency";
 import { formatUptimeShort, latencyLevel } from "../../utils/formatMetrics";
-import { GLASS_REGULAR } from "../../directives/liquidGlass";
+import { GLASS_REGULAR } from "vuerre";
 import { isLocalSession } from "../../utils/sessionKind";
 
 const { t } = useI18n();

@@ -2,9 +2,9 @@
 // 哪一条坏了，要么大胶囊一按整条栏弹起来，要么按钮能被拖着满屏跑
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { REST_POSE, pressPose, pressScale } from "../src/utils/liquidPress.js";
+import { REST_POSE, pressPose, pressScale } from "../src/press-pose.ts";
 
-const close = (actual, expected, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) < epsilon, `${actual} ≈ ${expected}`);
+const close = (actual: number, expected: number, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) < epsilon, `${actual} ≈ ${expected}`);
 
 describe("pressScale", () => {
   it("小按钮鼓 1.06 倍", () => {

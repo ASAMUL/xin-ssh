@@ -1,8 +1,7 @@
 <script setup>
 import { nextTick, ref, useTemplateRef, watch } from "vue";
 import { useResizeObserver } from "@vueuse/core";
-import { stretchIndicator } from "../../directives/liquidGlass";
-import { measureBox, prefersReducedMotion, useLiquidLens } from "../../composables/useLiquidLens";
+import { measureBox, prefersReducedMotion, stretchIndicator, useLiquidLens } from "vuerre";
 
 // 分段控件 + 按住浮起的放大透镜：iOS 26 标签栏里按住 / 拖动选中项时冒出来的那颗玻璃。
 // 按下时选中的水滴原地鼓成透镜、跟着手指走，松手滑进手指所在的选项再落回水滴（动作见 useLiquidLens）。

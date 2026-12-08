@@ -1,35 +1,36 @@
 /* ————————————————————————————————————————————————————————————
-   下拉菜单、右键菜单的行（类名由 vite.config.js 的 MENU_SLOTS 挂到 Nuxt UI 的 slot 上）
+   Nuxt UI 下拉菜单、右键菜单的行（类名由 nuxt-ui.ts 的预设挂到 Nuxt UI 的 slot 上）
 
    尺寸照 Glisse 的菜单：面板圆角 20、四周 6px，行高 32、左右 12px，行的圆角 14（20 - 6，和面板同心）。
-   各处菜单原本用了 xs / sm / md 三档 size，字号、行高、图标都不一样，这里统一成一档。
+   Nuxt UI 的菜单有 xs / sm / md 三档 size，字号、行高、图标都不一样，这里统一成一档。
    这些都是未分层规则，压得过 Nuxt UI 的 size 变体、高亮态给的工具类，不用 !important。
-   颜色令牌（--lg-menu-highlight / --lg-menu-separator）和面板材质在 liquid-glass.css 的弹出层一节。
+   类名都带 liquid- 前缀：.menu-item 这种通用名很可能和用库的应用自己的类撞上。
+   颜色令牌（--lg-menu-highlight / --lg-menu-separator）和面板材质在 glass.css 的弹出层一节。
    ———————————————————————————————————————————————————————————— */
 
-.menu-panel {
+.liquid-menu-panel {
   min-width: 200px;
 }
 
 /* Nuxt UI 用 divide-y 在分组之间画整宽的线，顶到面板两边，像表格；换成下面缩进的细线 */
-.menu-group {
+.liquid-menu-group {
   padding: 6px;
   border-width: 0;
 }
 
-/* 分组之间：上一组底下留 6px，线再往下 1px，线下 7px，和单独的分隔项（.menu-separator）间距一样 */
-.menu-group + .menu-group {
+/* 分组之间：上一组底下留 6px，线再往下 1px，线下 7px，和单独的分隔项（.liquid-menu-separator）间距一样 */
+.liquid-menu-group + .liquid-menu-group {
   padding-top: 0;
 }
 
-.menu-group + .menu-group::before {
+.liquid-menu-group + .liquid-menu-group::before {
   content: "";
   display: block;
   margin: 1px 11px 7px;
   border-top: 0.5px solid var(--lg-menu-separator);
 }
 
-.menu-separator {
+.liquid-menu-separator {
   height: 0;
   margin: 7px 11px;
   border-top: 0.5px solid var(--lg-menu-separator);
@@ -38,14 +39,14 @@
 
 /* 分组标题：不用 Nuxt UI 默认的 font-semibold（600）——Windows 的微软雅黑只有 400 / 700，
    600 会让中文退到别的字体上，笔画粗细和字距都对不上 */
-.menu-label {
+.liquid-menu-label {
   padding: 6px 12px 2px;
   font-size: 12px;
   font-weight: 400;
   opacity: 0.6;
 }
 
-.menu-item {
+.liquid-menu-item {
   min-height: 32px;
   align-items: center;
   gap: 10px;
@@ -57,25 +58,25 @@
 
 /* 高亮底是行自己的 ::before（Nuxt UI 的结构）：铺满整行、和行同心，颜色是中性的一层，
    危险项也是同一层灰、只有字是红的——高亮时整行变红底会像报错 */
-.menu-item::before {
+.liquid-menu-item::before {
   inset: 0;
   border-radius: inherit;
 }
 
-.menu-item[data-highlighted]::before,
-.menu-item[data-state="open"]::before {
+.liquid-menu-item[data-highlighted]::before,
+.liquid-menu-item[data-state="open"]::before {
   background-color: var(--lg-menu-highlight);
 }
 
 /* 图标和字同色：Nuxt UI 默认给图标一层更淡的 dimmed 色，压在会透出背景颜色的玻璃上，细线图标就看不清了。
    跟着行的颜色走，危险项的图标也自然是红的 */
-.menu-item-icon {
+.liquid-menu-item-icon {
   width: 18px;
   height: 18px;
   color: inherit;
 }
 
-.menu-item-trailing-icon {
+.liquid-menu-item-trailing-icon {
   width: 16px;
   height: 16px;
   opacity: 0.55;

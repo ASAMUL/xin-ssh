@@ -30,10 +30,10 @@ import {
   GLASS_THICK,
   autoAttachLiquidGlass,
   trackLiquidGlassPointer,
+  trackLiquidGlassPress,
   vLiquidGlass,
   vLiquidStretch,
-} from "./directives/liquidGlass";
-import { trackLiquidGlassPress } from "./directives/liquidPress";
+} from "vuerre";
 import ui from "@nuxt/ui/vue-plugin";
 
 addCollection(lucideIcons);
@@ -70,7 +70,7 @@ app.use(createPinia());
 app.use(router);
 app.use(i18n);
 app.use(ui);
-// 液态玻璃的高光带与折射层，配合 .liquid-glass 材质类使用（见 assets/css/liquid-glass.css）
+// 液态玻璃的高光带与折射层，配合 .liquid-glass 材质类使用（材质见 vuerre/glass.css）
 app.directive("liquid-glass", vLiquidGlass);
 // 分段切换里的选中水滴换位时拉伸回弹
 app.directive("liquid-stretch", vLiquidStretch);
@@ -82,7 +82,7 @@ trackLiquidGlassPointer();
 trackLiquidGlassPress();
 
 // 弹出层才是真正展示玻璃的地方：它们浮在卡片、终端、文件列表上，边缘的弯折最明显。
-// 菜单、对话框都是厚档：边缘和控件胶囊一样是薄透镜，背后糊得最重（底色和亮度压缩见 liquid-glass.css 的弹出层）。
+// 菜单、对话框都是厚档：边缘和控件胶囊一样是薄透镜，背后糊得最重（底色和亮度压缩见 vuerre/glass.css 的弹出层）。
 autoAttachLiquidGlass([
   { selector: ".liquid-menu", options: GLASS_THICK },
   // 实底窗口（.solid-sheet，远程编辑器、容器日志）已经不是玻璃，高光线和折射都不挂

@@ -1,0 +1,18 @@
+{
+  // 源码直接以 .ts 交给使用方的打包器（Vite），测试交给 Node 自带的类型擦除跑，所以：
+  // 只用能直接擦掉的语法（不用 enum、namespace、参数属性），相对导入写全 .ts 扩展名
+  "compilerOptions": {
+    "target": "ES2021",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test"]
+}

@@ -2,7 +2,7 @@
 // 大玻璃一旦按 2× 生成，对话框改尺寸时每次都要编码几百万像素
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getSpecularDpr } from "../src/utils/liquidGlass.js";
+import { getSpecularDpr } from "../src/refraction.ts";
 
 const CAPSULE_AREA = 46 * 46;
 const DIALOG_AREA = 900 * 640;

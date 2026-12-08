@@ -137,6 +137,9 @@ importers:
       vue-router:
         specifier: ^5.0.7
         version: 5.0.7(@vue/compiler-sfc@3.5.34)(pinia@3.0.4(typescript@6.0.3)(vue@3.5.34(typescript@6.0.3)))(vue@3.5.34(typescript@6.0.3))
+      vuerre:
+        specifier: workspace:*
+        version: link:packages/vuerre
     devDependencies:
       '@iconify-json/devicon':
         specifier: ^1.2.68
@@ -156,6 +159,15 @@ importers:
       vite:
         specifier: ^6.0.3
         version: 6.4.2(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0)
+
+  packages/vuerre:
+    dependencies:
+      motion-v:
+        specifier: ^2.10.0
+        version: 2.10.0(@vueuse/core@14.4.0(vue@3.5.34(typescript@6.0.3)))(vue@3.5.34(typescript@6.0.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.34(typescript@6.0.3)
 
 packages:
 

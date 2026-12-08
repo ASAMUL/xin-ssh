@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:demo": "tauri dev --config src-tauri/tauri.demo.conf.json",
-    "test": "node --test \"tests/**/*.test.js\""
+    "test": "node --test \"tests/**/*.test.js\" \"packages/*/test/**/*.test.ts\""
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.4",
@@ -55,7 +55,8 @@
     "tailwindcss": "^4.3.3",
     "vue": "^3.5.13",
     "vue-i18n": "^11.4.4",
-    "vue-router": "^5.0.7"
+    "vue-router": "^5.0.7",
+    "vuerre": "workspace:*"
   },
   "devDependencies": {
     "@iconify-json/devicon": "^1.2.68",

@@ -1,3 +1,7 @@
+# 液态玻璃抽成了独立的包（packages/vuerre），应用通过 workspace:* 直接用它的源码，改了立刻热更新
+packages:
+  - packages/*
+
 allowBuilds:
   esbuild: true
   vue-demi: true

@@ -7,7 +7,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import LiquidLensTabs from "../AppShell/LiquidLensTabs.vue";
 import QuickConnectMenu from "../AppShell/QuickConnectMenu.vue";
 import LottieAnimation from "../LottieAnimation.vue";
-import { GLASS_CLEAR } from "../../directives/liquidGlass";
+import { GLASS_CLEAR } from "vuerre";
 import catDrawingUrl from "../../assets/lottie/cat-drawing.lottie?url";
 import ConnectionCard from "./ConnectionCard.vue";
 import ConnectionTable from "./ConnectionTable.vue";

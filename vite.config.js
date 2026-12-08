@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import ui from '@nuxt/ui/vite'
+import { nuxtUiPreset } from "vuerre/nuxt-ui";
 import { DEVICON_NAMES } from "./src/config/osIcons.js";
 import { SHELL_DEVICON_NAMES } from "./src/config/shellIcons.js";
 
@@ -33,20 +34,6 @@ function osIconCollection() {
   };
 }
 
-// 下拉菜单和右键菜单统一一套行的尺寸（样式在 assets/css/menu-items.css）。各处菜单用了 xs / sm / md 三档 size，
-// 行高、字号、图标大小各不一样，同一个应用里像三种菜单；这里只挂类名，
-// 未分层的规则会压过 size 变体给的 p-1.5 / text-xs / size-4 这些工具类
-const MENU_SLOTS = {
-  content: "liquid-menu menu-panel",
-  viewport: "menu-viewport",
-  group: "menu-group",
-  label: "menu-label",
-  separator: "menu-separator",
-  item: "menu-item",
-  itemLeadingIcon: "menu-item-icon",
-  itemTrailingIcon: "menu-item-trailing-icon",
-};
-
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [vue(),
@@ -59,16 +46,8 @@ export default defineConfig(async () => ({
         success: "green",
         neutral: "zinc",
       },
-      // 所有浮在内容上的弹出层统一换成液态玻璃材质（类定义在 assets/css/liquid-glass.css，
-      // 未分层规则会压过这些 slot 默认的 bg-default / ring / shadow 工具类）
-      dropdownMenu: { slots: MENU_SLOTS },
-      contextMenu: { slots: MENU_SLOTS },
-      popover: { slots: { content: "liquid-menu" } },
-      select: { slots: { content: "liquid-menu" } },
-      selectMenu: { slots: { content: "liquid-menu" } },
-      tooltip: { slots: { content: "liquid-tooltip" } },
-      toast: { slots: { root: "liquid-menu" } },
-      modal: { slots: { content: "liquid-sheet", overlay: "liquid-scrim" } },
+      // 弹出层统一换成液态玻璃、菜单行统一一套尺寸：Vuerre 的 Nuxt UI 预设只挂类名，样式在 vuerre/glass.css 和 nuxt-ui.css
+      ...nuxtUiPreset,
     },
   }),
   osIconCollection(),

@@ -1,7 +1,7 @@
 /* 模态卡片（连接表单 / 隧道面板；设置窗口是左右分栏，另见 settings-window.css）。
    布局要点：卡片 max-height 受限于 backdrop，中段 .form-body 内部滚动，
    头尾常驻 —— 非全屏小窗口下保存按钮也始终可见。
-   卡片材质是液态玻璃 .liquid-sheet（liquid-glass.css），折射由 main.js 的自动挂载补上。 */
+   卡片材质是液态玻璃 .liquid-sheet（vuerre/glass.css），折射由 main.js 的自动挂载补上。 */
 
 .modal-backdrop {
   position: absolute;

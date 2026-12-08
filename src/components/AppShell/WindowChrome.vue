@@ -5,7 +5,7 @@ import { Settings } from "@respeak/lucide-motion-vue";
 import FileOperationPanel from "../FileOperationPanel.vue";
 import MotionIcon from "../MotionIcon.vue";
 import SessionTabs from "../SessionTabs.vue";
-import { GLASS_CLEAR } from "../../directives/liquidGlass";
+import { GLASS_CLEAR } from "vuerre";
 import WindowControls from "./WindowControls.vue";
 import brandAvatar from "../../assets/brand/xin-avatar.png";
 import { useAppStore } from "../../stores/appStore";

@@ -2,7 +2,7 @@
 //   0   —— 通透：玻璃白度低、窗口底更透，Tauri 里能看到更多桌面壁纸（Mica）；
 //   100 —— 着色：玻璃更实、对比更高，背景花的时候读字更轻松。
 // JS 只往 <html> 写一个 0~1 的数 --xin-glass-tint；每个令牌在两端之间怎么插值，
-// 写在令牌自己定义的地方（main.css / liquid-glass.css），JS 不碰任何颜色。
+// 写在令牌自己定义的地方（main.css / vuerre/glass.css，后者经 liquid-glass.css 接成 --lg-tint），JS 不碰任何颜色。
 
 export const DEFAULT_GLASS_TINT = 0;
 
