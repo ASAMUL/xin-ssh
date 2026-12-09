@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import QuickConnectMenu from "./AppShell/QuickConnectMenu.vue";
+import SessionBulkCloseDialog from "./SessionBulkCloseDialog.vue";
 import SessionTabIndicator from "./SessionTabIndicator.vue";
 import { GLASS_CLEAR, LiquidContextMenu, stretchIndicator } from "vuerre";
 import { useSortableList } from "../composables/useSortableList";
@@ -9,6 +10,7 @@ import { useProfileStore } from "../stores/profileStore";
 import { resolveProfileOsIcon } from "../config/osIcons";
 import { resolveShellIcon } from "../config/shellIcons";
 import { isLocalSession } from "../utils/sessionKind";
+import { bulkCloseTargets, needsBulkCloseConfirmation } from "../utils/sessionBulkClose";
 
 const props = defineProps({
   sessions: {
@@ -22,7 +24,7 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["select-hub", "select", "close", "move", "dragging"]);
+const emit = defineEmits(["select-hub", "select", "close", "close-many", "move", "dragging"]);
 const { t } = useI18n();
 const profileStore = useProfileStore();
 
@@ -142,6 +144,27 @@ function closeSessionTab(session) {
   if (!props.disabled && !isDragging.value && !session.isClosing) emit("close", session.id);
 }
 
+// 「关闭其他 / 全部会话」：这一批里有还连着的就先弹确认框（列出几个连着、几个是生产机），全是断开的直接关。
+// 确认框拿的是打开那一刻的快照：确认前有会话自己断了、关了也没关系，关一个已经不在的会话什么都不做
+const bulkCloseOpen = ref(false);
+const bulkClose = ref({ mode: "all", keepId: null, sessions: [] });
+
+function requestBulkClose(mode, keep = null) {
+  if (props.disabled || isDragging.value) return;
+  const sessions = bulkCloseTargets(props.sessions, keep?.id ?? null);
+  if (!sessions.length) return;
+  bulkClose.value = { mode, keepId: keep?.id ?? null, sessions };
+  if (needsBulkCloseConfirmation(sessions)) bulkCloseOpen.value = true;
+  else confirmBulkClose();
+}
+
+function confirmBulkClose() {
+  bulkCloseOpen.value = false;
+  const { keepId, sessions } = bulkClose.value;
+  if (props.disabled || !sessions.length) return;
+  emit("close-many", { ids: sessions.map((session) => session.id), keepId });
+}
+
 function handleTabMouseDown(event) {
   if (event.button === 1) event.preventDefault();
 }
@@ -179,7 +202,18 @@ function tabMenuItems(session) {
         onSelect: () => moveSessionTab(session.id, 1),
       },
     ],
-    [{ label: t("terminal.closeSession"), icon: "i-lucide-x", onSelect: () => closeSessionTab(session) }],
+    [
+      { label: t("terminal.closeSession"), icon: "i-lucide-x", onSelect: () => closeSessionTab(session) },
+      {
+        label: t("workspace.closeOtherSessions"), icon: "i-lucide-copy-x",
+        disabled: !bulkCloseTargets(props.sessions, session.id).length,
+        onSelect: () => requestBulkClose("others", session),
+      },
+      {
+        label: t("workspace.closeAllSessions"), icon: "i-lucide-circle-x", destructive: true,
+        onSelect: () => requestBulkClose("all"),
+      },
+    ],
   ];
 }
 
@@ -444,6 +478,13 @@ watch(
         />
       </template>
     </QuickConnectMenu>
+
+    <SessionBulkCloseDialog
+      v-model:open="bulkCloseOpen"
+      :mode="bulkClose.mode"
+      :sessions="bulkClose.sessions"
+      @confirm="confirmBulkClose"
+    />
   </div>
 </template>
 

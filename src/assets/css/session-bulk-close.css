@@ -1,0 +1,6 @@
+/* 一次关几个会话的确认框：两条提示（还连着的、生产机）之间留出和退出确认框一样的间距 */
+.bulk-close-details {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}

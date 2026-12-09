@@ -362,6 +362,14 @@ export const useSessionStore = defineStore("sessions", {
         if (terminalCloseRequests.get(sessionId) === closing) terminalCloseRequests.delete(sessionId);
       }
     },
+    // 一次关好几个（标签右键「关闭其他 / 全部」）。各自独立关、互不等待：一个断得慢不拖着别的，
+    // 失败的那个照 closeSession 的规矩留下、标成错误。closeSession 在第一个 await 之前就标好 isClosing，
+    // 所以同步地挨个调，关当前标签时挑「下一个」不会挑到同一批里正要关的。
+    // keepId 是留下的那个：当前标签要被关掉时先切过去，不等后端断完才跳
+    async closeSessions(sessionIds, { keepId = null } = {}) {
+      if (keepId && sessionIds.includes(this.activeSessionId)) this.selectSession(keepId);
+      await Promise.all(sessionIds.map((sessionId) => this.closeSession(sessionId)));
+    },
     // 删除连接配置时，它已打开的终端一并关掉，不留下指向已删配置的孤儿 tab
     async closeSessionsForProfile(profileId) {
       const sessionIds = this.sessions

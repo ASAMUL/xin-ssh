@@ -64,6 +64,16 @@ export const messages = {
       openSessions: "已打开会话",
       moveTabLeft: "标签左移",
       moveTabRight: "标签右移",
+      closeOtherSessions: "关闭其他会话",
+      closeAllSessions: "关闭全部会话",
+      bulkClose: {
+        titleAll: "关闭全部 {count} 个会话？",
+        titleOthers: "关闭其他 {count} 个会话？",
+        description: "仍连着的会话会断开，正在运行的命令会被中断，关了没法撤回。",
+        live: "{count} 个会话仍在连接中",
+        production: "其中 {count} 个是生产环境",
+        confirm: "关闭",
+      },
     },
     quickConnect: {
       open: "打开会话",
@@ -1208,6 +1218,16 @@ export const messages = {
       openSessions: "Open sessions",
       moveTabLeft: "Move tab left",
       moveTabRight: "Move tab right",
+      closeOtherSessions: "Close other sessions",
+      closeAllSessions: "Close all sessions",
+      bulkClose: {
+        titleAll: "Close all {count} sessions?",
+        titleOthers: "Close {count} other sessions?",
+        description: "Connected sessions will be disconnected and running commands stopped. This can't be undone.",
+        live: "{count} session(s) still connected",
+        production: "{count} of them in production",
+        confirm: "Close",
+      },
     },
     quickConnect: {
       open: "Open a session",

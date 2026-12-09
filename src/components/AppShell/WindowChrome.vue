@@ -60,6 +60,7 @@ async function startWindowDrag(event) {
         @select-hub="sessionStore.showConnectionHub"
         @select="sessionStore.selectSession"
         @close="sessionStore.closeSession"
+        @close-many="({ ids, keepId }) => sessionStore.closeSessions(ids, { keepId })"
         @move="({ id, beforeId }) => sessionStore.moveSession(id, beforeId)"
         @dragging="uiStore.setDraggingSessionTab"
       />
