@@ -36,6 +36,7 @@ import { GLASS_REGULAR, LiquidContextMenu, LiquidMenu } from "vuerre";
 import { formatBytes } from "../utils/formatMetrics";
 import { describePermissions, summarizePermissions } from "../utils/filePermissions";
 import { COMPRESS_FORMATS, archiveStem, defaultArchiveName, isSingleFileGzip } from "../utils/archive";
+import { fileContextMenuLayout } from "../utils/fileContextMenu";
 import {
   highlightTerminalDrop,
   terminalDropTargetAt,
@@ -234,173 +235,110 @@ const contextEntries = computed(() => {
 
   return isSelected(entry) && selectedEntries.value.length ? selectedEntries.value : [entry];
 });
-// 压缩 / 解压：选中项右键直接在服务器上打包，压缩包右键直接解开
-const archiveMenuItems = computed(() => {
+// 单个压缩包能怎么解开：.gz 这类单文件压缩只能原地解开，别的能解到同名文件夹或当前目录
+const contextArchive = computed(() => {
+  const entry = contextMenuEntry.value;
+  if (!entry || entry.isDirectory || contextEntries.value.length !== 1 || !archiveStem(entry.name)) return null;
+  return isSingleFileGzip(entry.name) ? "gzip" : "archive";
+});
+// 有哪些动作、怎么分组在 utils/fileContextMenu.js（点在一项上只给这一项的，点空白处只给当前目录的），
+// 这里只把动作名换成菜单项。用到才建，免得每次右键都把压缩格式子菜单这些全造一遍
+const contextMenuItems = computed(() => {
   const entry = contextMenuEntry.value;
   const entries = contextEntries.value;
-  const items = [];
-  if (!entries.length) return items;
+  const count = entries.length;
+  const archive = contextArchive.value;
+  const stem = archive ? archiveStem(entry.name) : "";
+  // 多选时下载、删除写上项数，一眼知道是对整批选中项做的
+  const batch = Boolean(entry) && count > 1;
 
-  const archiveName = defaultArchiveName(entries, currentPath.value);
-  items.push({
-    label: t("archive.compress"),
-    icon: "i-lucide-file-archive",
-    disabled: !canModify.value,
-    children: COMPRESS_FORMATS.map(({ format, extension }) => ({
-      label: t("archive.compressAs", { name: `${archiveName}${extension}` }),
-      onSelect: () => compressEntries(entries, format),
-    })),
-  });
-
-  const stem = entry && !entry.isDirectory && entries.length === 1 ? archiveStem(entry.name) : null;
-  if (!stem) return items;
-
-  if (isSingleFileGzip(entry.name)) {
-    items.push({
+  const actions = {
+    open: () => ({ label: t("files.open"), icon: "i-lucide-folder-open", onSelect: openContextEntry }),
+    cdTerminal: () => ({
+      label: t("files.cdTerminal"),
+      icon: "i-lucide-square-terminal",
+      disabled: !canTransfer.value,
+      onSelect: () => cdTerminalTo(entry.path),
+    }),
+    edit: () => ({
+      label: t(activeContainer.value ? "files.view" : "files.edit"),
+      icon: activeContainer.value ? "i-lucide-file-search" : "i-lucide-file-pen-line",
+      disabled: !canTransfer.value,
+      onSelect: editContextEntry,
+    }),
+    extractGzip: () => ({
       label: t("archive.extractGzip", { name: stem }),
       icon: "i-lucide-package-open",
       disabled: !canModify.value,
       onSelect: () => extractEntry(entry, false),
-    });
-    return items;
-  }
-
-  items.push(
-    {
+    }),
+    extractToFolder: () => ({
       label: t("archive.extractToFolder", { name: stem }),
       icon: "i-lucide-package-open",
       disabled: !canModify.value,
       onSelect: () => extractEntry(entry, true),
-    },
-    {
+    }),
+    extractHere: () => ({
       label: t("archive.extractHere"),
       icon: "i-lucide-folder-down",
       disabled: !canModify.value,
       onSelect: () => extractEntry(entry, false),
+    }),
+    download: () => ({
+      label: batch ? t("files.downloadItems", { count }) : t("files.download"),
+      icon: "i-lucide-download",
+      disabled: !canTransfer.value || !count,
+      onSelect: downloadContextEntries,
+    }),
+    rename: () => ({ label: t("files.rename"), icon: "i-lucide-pencil", disabled: !canModify.value, onSelect: renameContextEntry }),
+    copyTo: () => ({
+      label: t("files.copyTo"),
+      icon: "i-lucide-copy-plus",
+      disabled: !canRemoteOperate.value,
+      onSelect: () => openRemoteOperationDialog("copy", entry),
+    }),
+    moveTo: () => ({
+      label: t("files.moveTo"),
+      icon: "i-lucide-folder-input",
+      disabled: !canRemoteOperate.value,
+      onSelect: () => openRemoteOperationDialog("move", entry),
+    }),
+    // 压缩包落在被压缩项所在的目录（当前目录），名字按选中项取，格式在子菜单里挑
+    compress: () => {
+      const archiveName = defaultArchiveName(entries, currentPath.value);
+      return {
+        label: t("archive.compress"),
+        icon: "i-lucide-file-archive",
+        disabled: !canModify.value,
+        children: COMPRESS_FORMATS.map(({ format, extension }) => ({
+          label: t("archive.compressAs", { name: `${archiveName}${extension}` }),
+          onSelect: () => compressEntries(entries, format),
+        })),
+      };
     },
-  );
-  return items;
-});
-const contextMenuItems = computed(() => {
-  const entry = contextMenuEntry.value;
-  const entries = contextEntries.value;
+    copyPath: () => ({ label: t("files.copyPath"), icon: "i-lucide-copy", onSelect: copyContextPath }),
+    changePermissions: () => ({
+      label: t("files.changePermissions"),
+      icon: "i-lucide-shield-check",
+      disabled: !canRemoteOperate.value,
+      onSelect: () => openRemoteOperationDialog("chmod", entry),
+    }),
+    delete: () => ({
+      label: batch ? t("files.deleteItems", { count }) : t("files.delete"),
+      icon: "i-lucide-trash-2",
+      destructive: true,
+      disabled: !canModify.value || !count,
+      onSelect: deleteContextEntries,
+    }),
+    uploadFiles: () => ({ label: t("files.uploadFiles"), icon: "i-lucide-upload", disabled: !canModify.value, onSelect: chooseUploadFiles }),
+    uploadFolder: () => ({ label: t("files.uploadFolder"), icon: "i-lucide-folder-up", disabled: !canModify.value, onSelect: chooseUploadFolder }),
+    paste: () => ({ label: t("paste.action"), icon: "i-lucide-clipboard-paste", disabled: !canModify.value, onSelect: pasteFromClipboard }),
+    newFolder: () => ({ label: t("files.newFolder"), icon: "i-lucide-folder-plus", disabled: !canModify.value, onSelect: openCreateFolderDialog }),
+    newFile: () => ({ label: t("files.newFile"), icon: "i-lucide-file-plus", disabled: !canModify.value, onSelect: openCreateFileDialog }),
+    refresh: () => ({ label: t("files.refresh"), icon: "i-lucide-refresh-cw", disabled: !canRefresh.value, onSelect: refreshDirectory }),
+  };
 
-  return [
-    [
-      ...(entry?.isDirectory
-        ? [
-            {
-              label: t("files.open"),
-              icon: "i-lucide-folder-open",
-              onSelect: openContextEntry,
-            },
-            {
-              label: t("files.cdTerminal"),
-              icon: "i-lucide-square-terminal",
-              disabled: !canTransfer.value,
-              onSelect: () => cdTerminalTo(entry.path),
-            },
-          ]
-        : []),
-      ...(entry && !entry.isDirectory
-        ? [
-            {
-              label: t(activeContainer.value ? "files.view" : "files.edit"),
-              icon: activeContainer.value ? "i-lucide-file-search" : "i-lucide-file-pen-line",
-              disabled: !canTransfer.value,
-              onSelect: editContextEntry,
-            },
-          ]
-        : []),
-      {
-        label: t("files.download"),
-        icon: "i-lucide-download",
-        disabled: !canTransfer.value || !entries.length,
-        onSelect: downloadContextEntries,
-      },
-      ...(entry
-        ? [
-            {
-              label: t("files.copyPath"),
-              icon: "i-lucide-copy",
-              onSelect: copyContextPath,
-            },
-            {
-              label: t("files.rename"),
-              icon: "i-lucide-pencil",
-              disabled: !canModify.value,
-              onSelect: renameContextEntry,
-            },
-            {
-              label: t("files.copyTo"),
-              icon: "i-lucide-copy-plus",
-              disabled: !canRemoteOperate.value || entries.length !== 1,
-              onSelect: () => openRemoteOperationDialog("copy", entry),
-            },
-            {
-              label: t("files.moveTo"),
-              icon: "i-lucide-folder-input",
-              disabled: !canRemoteOperate.value || entries.length !== 1,
-              onSelect: () => openRemoteOperationDialog("move", entry),
-            },
-            {
-              label: t("files.changePermissions"),
-              icon: "i-lucide-shield-check",
-              disabled: !canRemoteOperate.value || entries.length !== 1,
-              onSelect: () => openRemoteOperationDialog("chmod", entry),
-            },
-          ]
-        : []),
-    ],
-    archiveMenuItems.value,
-    [
-      {
-        label: t("files.delete"),
-        icon: "i-lucide-trash-2",
-        destructive: true,
-        disabled: !canModify.value || !entries.length,
-        onSelect: deleteContextEntries,
-      },
-    ],
-    [
-      {
-        label: t("files.uploadFiles"),
-        icon: "i-lucide-upload",
-        disabled: !canModify.value,
-        onSelect: chooseUploadFiles,
-      },
-      {
-        label: t("files.uploadFolder"),
-        icon: "i-lucide-folder-up",
-        disabled: !canModify.value,
-        onSelect: chooseUploadFolder,
-      },
-      {
-        label: t("paste.action"),
-        icon: "i-lucide-clipboard-paste",
-        disabled: !canModify.value,
-        onSelect: pasteFromClipboard,
-      },
-      {
-        label: t("files.newFolder"),
-        icon: "i-lucide-folder-plus",
-        disabled: !canModify.value,
-        onSelect: openCreateFolderDialog,
-      },
-      {
-        label: t("files.newFile"),
-        icon: "i-lucide-file-plus",
-        disabled: !canModify.value,
-        onSelect: openCreateFileDialog,
-      },
-      {
-        label: t("files.refresh"),
-        icon: "i-lucide-refresh-cw",
-        disabled: !canRefresh.value,
-        onSelect: refreshDirectory,
-      },
-    ],
-  ].filter((group) => group.length);
+  return fileContextMenuLayout({ entry, count, archive }).map((group) => group.map((action) => actions[action]()));
 });
 // 目录树右键菜单（独立于文件列表菜单）
 const treeContextMenuItems = computed(() => {
