@@ -66,6 +66,7 @@ export const messages = {
       moveTabRight: "标签右移",
       closeOtherSessions: "关闭其他会话",
       closeAllSessions: "关闭全部会话",
+      allSessions: "全部会话（{count}）",
       bulkClose: {
         titleAll: "关闭全部 {count} 个会话？",
         titleOthers: "关闭其他 {count} 个会话？",
@@ -1220,6 +1221,7 @@ export const messages = {
       moveTabRight: "Move tab right",
       closeOtherSessions: "Close other sessions",
       closeAllSessions: "Close all sessions",
+      allSessions: "All sessions ({count})",
       bulkClose: {
         titleAll: "Close all {count} sessions?",
         titleOthers: "Close {count} other sessions?",

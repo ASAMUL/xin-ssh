@@ -116,8 +116,10 @@
   flex: 0 0 auto;
 }
 
-/* 固定首签与可滚动会话区之间的微分隔线：两侧有选中水滴、悬停首签或拖拽时自动隐去 */
-.hub-divider {
+/* 固定首签与可滚动会话区之间的微分隔线：两侧有选中水滴、悬停首签或拖拽时自动隐去。
+   尾巴上「全部会话」前面也有一条（.overflow-divider）：滚到一半的标签露出的一角贴着数字按钮，像是没画完 */
+.hub-divider,
+.overflow-divider {
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
@@ -144,7 +146,7 @@
   height: calc(100% + 8px);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   margin: -4px;
   padding: 4px;
   overflow-x: auto;
@@ -179,11 +181,13 @@
 }
 
 /* 单颗标签：46px 外框减去 4px 内边距是 38px，全圆角才和外框同心。
-   宽度跟着名字走，不设最小宽：最小宽会让短名字的标签尾巴空一截，标签之间的空隙就忽大忽小 */
+   宽度跟着名字走，不设最小宽：最小宽会让短名字的标签尾巴空一截，标签之间的空隙就忽大忽小。
+   标签多了也不一起变窄：试过缩到 96px，一排「stagi…」「Pow…」像坏掉了，生产机更是缩成「p 生产」，
+   名字没了只剩徽标。名字完整、放不下就滚，尾巴上的「全部会话」列出所有的 */
 .session-tab {
   position: relative;
   width: auto;
-  max-width: 204px;
+  max-width: 180px;
   height: 38px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -200,30 +204,7 @@
     transform 240ms cubic-bezier(0.32, 0.72, 0.24, 1);
 }
 
-/* Safari 风格的极淡竖向分隔线：未选中标签之间保持呼吸感，
-   紧邻选中水滴、悬停项或拖拽排序时自动隐去 */
-.session-tab + .session-tab::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: -2.5px;
-  width: 1px;
-  height: 15px;
-  margin-top: -7.5px;
-  border-radius: 1px;
-  background: rgb(var(--xin-ink-rgb) / 0.12);
-  pointer-events: none;
-  transition: opacity 150ms ease;
-}
-
-.session-tab.active::before,
-.session-tab.active + .session-tab::before,
-.session-tab:hover::before,
-.session-tab:hover + .session-tab::before,
-.tabs-strip.is-dragging .session-tab::before {
-  opacity: 0;
-}
-
+/* 标签之间不画竖线，靠间距分开：每两颗之间一道线，加上图标、徽标，一排标签太碎，选中的那颗反而不显眼 */
 .session-tab:hover:not(.active) {
   color: var(--xin-text);
   background: rgb(var(--xin-neutral-rgb) / 0.14);
@@ -310,10 +291,6 @@
   opacity: 0;
 }
 
-.tab-leave-active::before {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .tab-enter-active,
   .tab-move {
@@ -371,6 +348,13 @@
   filter: drop-shadow(0 0 1.2px rgb(255 255 255 / 0.32));
 }
 
+/* 主色本身太暗的那几个（Debian、bash、PowerShell……，名单见 config/iconContrast.js），淡亮晕托不起来：
+   整体提亮一截、白边加重。只动这几个，别的标颜色不变 */
+.dark .tab-icon.dim .tab-os-glyph,
+.dark .tab-icon.dim :deep(svg) {
+  filter: brightness(1.7) drop-shadow(0 0 1px rgb(255 255 255 / 0.55));
+}
+
 /* 异常状态角标压在图标右下角，挖空缺口适配任意动态壁纸，不挑描边色 */
 .tab-os-glyph.notched {
   mask-image: radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), transparent 4.5px, #000 5px);
@@ -411,14 +395,26 @@
   background: var(--xin-danger);
 }
 
-/* 选中与未选中保持同一字重（620），切换标签时宽度不抖动、相邻标签不会跟着左右跳 1px */
+/* 选中与未选中保持同一字重，切换标签时宽度不抖动、相邻标签不会跟着左右跳 1px。
+   500 而不是更粗：整排都是粗字时每颗一样响，选中的那颗只能靠水滴撑；字轻一点，樱色水滴和字色就够分出来
+   （中文走 Noto Sans SC Variable，500 有真字重，不会退到别的字体） */
 .tab-title {
   min-width: 0;
   overflow: hidden;
   font-size: 13px;
-  font-weight: 620;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 标签里的「生产」只留一行小红字，不要底色块：选中的生产机是樱色水滴，再压一块粉红底，
+   字、底、水滴三层粉色叠在一起。别处（卡片、列表）的徽标不变（production-mark.css） */
+.session-tab .production-badge {
+  height: auto;
+  padding: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 /* 关闭按钮不占位，悬停时换掉图标（Safari 的做法）：常驻的话每个标签尾巴都得给它留 30px，
@@ -485,6 +481,52 @@
   transform: scale(0.88);
 }
 
+/* 「全部会话」：标签挤不下时钉在胶囊尾巴上（不随标签滚动，和钉在头上的「连接」对称），
+   显示会话总数，点开从它里面变出全部会话的列表。样子照「连接」首签：透明底，悬停一层中性灰 */
+.session-overflow-tab {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 10px 0 13px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xin-text-body);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  transition:
+    background 160ms ease,
+    color 180ms ease,
+    transform 240ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+.session-overflow-tab:hover:not(:disabled) {
+  color: var(--xin-text);
+  background: rgb(var(--xin-neutral-rgb) / 0.14);
+}
+
+.session-overflow-tab:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.overflow-tab-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-overflow-tab:active:not(:disabled) {
+    transform: none;
+  }
+}
+
 /* 独立的圆形新建会话玻璃按钮：和首页工具栏图标按钮同尺寸（46px 正圆）、同透明玻璃材质 */
 .session-add-button {
   flex: 0 0 auto;
@@ -520,4 +562,19 @@
     justify-content: center;
     padding: 0;
   }
+}
+
+/* 「全部会话」列表里的系统标（SessionTabs.vue 的 menuIcon）：和标签上同样的处理——
+   单色标跟着字色（devicon 的苹果标不带颜色，不设的话深色菜单里是一块黑）、深色下淡亮晕托底、太暗的提亮。
+   菜单经 portal 挂在 body 上，这几条得是全局的 */
+:global(.session-menu-icon.mono) {
+  fill: currentColor;
+}
+
+:global(.dark .session-menu-icon:not(.mono)) {
+  filter: drop-shadow(0 0 1.2px rgb(255 255 255 / 0.32));
+}
+
+:global(.dark .session-menu-icon.dim) {
+  filter: brightness(1.7) drop-shadow(0 0 1px rgb(255 255 255 / 0.55));
 }

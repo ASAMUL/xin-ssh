@@ -1,14 +1,16 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { Icon } from "@iconify/vue";
 import QuickConnectMenu from "./AppShell/QuickConnectMenu.vue";
 import SessionBulkCloseDialog from "./SessionBulkCloseDialog.vue";
 import SessionTabIndicator from "./SessionTabIndicator.vue";
-import { GLASS_CLEAR, LiquidContextMenu, stretchIndicator } from "vuerre";
+import { GLASS_CLEAR, LiquidContextMenu, LiquidMenu, stretchIndicator } from "vuerre";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
 import { resolveProfileOsIcon } from "../config/osIcons";
 import { resolveShellIcon } from "../config/shellIcons";
+import { isDimOnDark } from "../config/iconContrast";
 import { isLocalSession } from "../utils/sessionKind";
 import { bulkCloseTargets, needsBulkCloseConfirmation } from "../utils/sessionBulkClose";
 
@@ -35,21 +37,29 @@ const isHubActive = computed(() => !selectedId.value);
 const isFirstSessionActive = computed(() => Boolean(props.sessions.length && props.sessions[0].id === selectedId.value));
 
 // 标签上带系统图标：同名的生产 / 测试机，一眼靠发行版标就能分开；本地终端挂 shell 的标。
-// 两个 resolve 找不到都会退回通用图标，这里不用再兜底
+// 两个 resolve 找不到都会退回通用图标，这里不用再兜底。dim：深色玻璃上太暗、要提亮的标（config/iconContrast.js）
 const osIcons = computed(() => Object.fromEntries(
-  props.sessions.map((session) => [
-    session.id,
-    isLocalSession(session)
+  props.sessions.map((session) => {
+    const entry = isLocalSession(session)
       ? resolveShellIcon(session.shell)
-      : resolveProfileOsIcon(profileStore.profiles.find((profile) => profile.id === session.profileId)),
-  ]),
+      : resolveProfileOsIcon(profileStore.profiles.find((profile) => profile.id === session.profileId));
+    return [session.id, { ...entry, dim: isDimOnDark(entry.icon) }];
+  }),
 ));
+
+// 「全部会话」列表里的系统标：菜单只认图标名，渲染时带不上「单色跟字色」「深色下提亮」这些处理，
+// 这里直接交一个组件过去（样式在 session-tabs.css 末尾，菜单在 portal 里，所以是全局的）
+function menuIcon({ icon, mono, dim }) {
+  return () => h(Icon, { icon: icon.replace(/^i-/, ""), class: ["session-menu-icon", { mono, dim }] });
+}
 
 const navRef = ref(null);
 const hubRef = ref(null);
 const stripRef = ref(null);
 const fadeStart = ref(false);
 const fadeEnd = ref(false);
+// 标签多到放不下、要横向滚时，胶囊尾巴上出一个「全部会话」按钮，点开列出所有会话
+const overflowing = ref(false);
 const isDragging = ref(false);
 const sortingDisabled = computed(() => props.disabled || props.sessions.some((session) => session.isClosing));
 
@@ -217,6 +227,18 @@ function tabMenuItems(session) {
   ];
 }
 
+// 「全部会话」列表：按标签顺序列出所有会话，点一个就切过去（切过去时标签条会把它滚进视野）；
+// 末尾也放一个「关闭全部」，标签多到要翻列表的时候，多半也是想一口气清掉的时候
+const overflowMenuItems = computed(() => [
+  props.sessions.map((session) => ({
+    label: tabLabel(session),
+    icon: menuIcon(osIcons.value[session.id]),
+    disabled: session.isClosing,
+    onSelect: () => selectSessionTab(session),
+  })),
+  [{ label: t("workspace.closeAllSessions"), icon: "i-lucide-circle-x", destructive: true, onSelect: () => requestBulkClose("all") }],
+]);
+
 // Windows 鼠标滚轮默认竖向滚动，悬停在溢出的顶栏标签条上时转成横向滚动，不用按住 Shift
 function handleStripWheel(event) {
   const strip = stripRef.value;
@@ -232,11 +254,14 @@ function updateOverflowFades() {
   if (!strip) {
     fadeStart.value = false;
     fadeEnd.value = false;
+    overflowing.value = false;
     return;
   }
 
   fadeStart.value = strip.scrollLeft > 2;
   fadeEnd.value = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2;
+  // 按钮出来会让标签条窄一截，只会更挤；按钮收起来是因为放得下了，放回去那一截也还放得下——两头都稳，不会来回闪
+  overflowing.value = strip.scrollWidth > strip.clientWidth + 2;
 }
 
 // 用 offsetLeft / offsetWidth 计算水滴落点，避免新标签入场缩放（transform）或按下回弹污染几何测量；
@@ -431,7 +456,7 @@ watch(
                   @keydown.ctrl.shift.left.exact.stop.prevent="moveSessionTab(session.id, -1)"
                   @keydown.ctrl.shift.right.exact.stop.prevent="moveSessionTab(session.id, 1)"
                 >
-                  <span class="tab-icon" :class="{ mono: osIcons[session.id]?.mono }" aria-hidden="true">
+                  <span class="tab-icon" :class="{ mono: osIcons[session.id]?.mono, dim: osIcons[session.id]?.dim }" aria-hidden="true">
                     <UIcon
                       class="tab-os-glyph"
                       :class="{ notched: hasStatusAlert(session) }"
@@ -459,6 +484,25 @@ watch(
           </div>
         </TransitionGroup>
       </div>
+
+      <span v-if="overflowing" class="overflow-divider" aria-hidden="true"></span>
+
+      <LiquidMenu
+        v-if="overflowing"
+        :items="overflowMenuItems"
+        :content="{ align: 'end' }"
+        :disabled="disabled || isDragging"
+      >
+        <button
+          type="button"
+          class="session-overflow-tab"
+          :aria-label="t('workspace.allSessions', { count: sessions.length })"
+          :title="t('workspace.allSessions', { count: sessions.length })"
+        >
+          <span class="overflow-count">{{ sessions.length }}</span>
+          <UIcon name="i-lucide-chevron-down" class="overflow-tab-icon" />
+        </button>
+      </LiquidMenu>
     </nav>
 
     <QuickConnectMenu :disabled="disabled || isDragging">
