@@ -58,6 +58,11 @@ const commandSuggestions = computed({
   set: (value) => settingsStore.setCommandSuggestions(value),
 });
 
+const followTerminalCwd = computed({
+  get: () => settingsStore.followTerminalCwd,
+  set: (value) => settingsStore.setFollowTerminalCwd(value),
+});
+
 async function clearHistory() {
   isClearingHistory.value = true;
   try {
@@ -151,6 +156,10 @@ async function openWorkspaceDir() {
                 <label class="form-row form-row-split">
                   <span class="form-row-label">{{ t("settings.commandSuggestions") }}</span>
                   <USwitch v-model="commandSuggestions" />
+                </label>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.followTerminalCwd") }}</span>
+                  <USwitch v-model="followTerminalCwd" />
                 </label>
                 <div class="form-row form-row-split">
                   <span class="form-row-label">{{ t("settings.commandHistory") }}</span>

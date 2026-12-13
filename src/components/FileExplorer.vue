@@ -737,14 +737,17 @@ function goForward() {
   fileExplorerStore.goForward(props.activeSession);
 }
 
-// 刚打开就先对齐一次：点它的时候，多半就是想看终端现在在哪
 function toggleFollowTerminal() {
-  const next = !followTerminal.value;
-  settingsStore.setFollowTerminalCwd(next);
-  if (next && canFollowTerminal.value && props.activeSession) {
+  settingsStore.setFollowTerminalCwd(!followTerminal.value);
+}
+
+// 刚打开就先对齐一次：打开它的时候，多半就是想看终端现在在哪。
+// 看的是开关本身而不是按钮点击，从设置窗口里打开也一样会对齐
+watch(followTerminal, (enabled) => {
+  if (enabled && canFollowTerminal.value && props.activeSession) {
     fileExplorerStore.followTerminal(props.activeSession, terminalCwd.value.path);
   }
-}
+});
 
 function enterContainer(container) {
   containerPickerOpen.value = false;
