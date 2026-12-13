@@ -97,6 +97,12 @@ pub struct WorkspaceSettings {
     // macOS 下把 Option 键当作 Meta（方便 bash / emacs / vim 快捷键），跨平台共享配置时保留该字段
     #[serde(default)]
     pub terminal_mac_option_is_meta: bool,
+    // 启动时是否恢复上次未关闭的会话标签；关闭后每次启动回到连接首页
+    #[serde(default = "default_true")]
+    pub restore_sessions_on_startup: bool,
+    // 关闭窗口前是否对活动会话 / 传输 / 隧道弹确认框；编辑器未保存内容始终受保护
+    #[serde(default = "default_true")]
+    pub confirm_on_close: bool,
     // 工作区面板布局：显隐开关 + splitpanes 百分比，serde default 兼容旧 settings.json
     #[serde(default = "default_true")]
     pub show_monitor_sidebar: bool,
@@ -163,6 +169,8 @@ impl Default for WorkspaceSettings {
             terminal_right_click_action: default_terminal_right_click_action(),
             terminal_bell_style: default_terminal_bell_style(),
             terminal_mac_option_is_meta: false,
+            restore_sessions_on_startup: true,
+            confirm_on_close: true,
             show_monitor_sidebar: true,
             show_file_explorer: true,
             show_file_tree: true,

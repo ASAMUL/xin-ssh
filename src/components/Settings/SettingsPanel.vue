@@ -63,6 +63,16 @@ const followTerminalCwd = computed({
   set: (value) => settingsStore.setFollowTerminalCwd(value),
 });
 
+const restoreSessionsOnStartup = computed({
+  get: () => settingsStore.restoreSessionsOnStartup,
+  set: (value) => settingsStore.setRestoreSessionsOnStartup(value),
+});
+
+const confirmOnClose = computed({
+  get: () => settingsStore.confirmOnClose,
+  set: (value) => settingsStore.setConfirmOnClose(value),
+});
+
 async function clearHistory() {
   isClearingHistory.value = true;
   try {
@@ -204,6 +214,20 @@ async function openWorkspaceDir() {
                   <USelect v-model="locale" class="settings-select" variant="soft" size="sm" :items="localeItems" />
                 </div>
               </div>
+            </section>
+            <section class="form-section">
+              <h4 class="form-section-title">{{ t("settings.startupWindow") }}</h4>
+              <div class="form-list">
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.restoreSessionsOnStartup") }}</span>
+                  <USwitch v-model="restoreSessionsOnStartup" />
+                </label>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.confirmOnClose") }}</span>
+                  <USwitch v-model="confirmOnClose" />
+                </label>
+              </div>
+              <p class="form-section-footer">{{ t("settings.startupWindowHint") }}</p>
             </section>
             <section class="form-section">
               <h4 class="form-section-title">{{ t("settings.data") }}</h4>

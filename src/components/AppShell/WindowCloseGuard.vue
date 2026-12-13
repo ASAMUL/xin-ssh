@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import { useEditorStore } from "../../stores/editorStore";
 import { useFileOperationStore } from "../../stores/fileOperationStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useSettingsStore } from "../../stores/settingsStore";
 import { useTransferStore } from "../../stores/transferStore";
 import { useTunnelStore } from "../../stores/tunnelStore";
 import { useUiStore } from "../../stores/uiStore";
@@ -14,6 +15,7 @@ const { t } = useI18n();
 const editorStore = useEditorStore();
 const fileOperationStore = useFileOperationStore();
 const sessionStore = useSessionStore();
+const settingsStore = useSettingsStore();
 const transferStore = useTransferStore();
 const tunnelStore = useTunnelStore();
 const uiStore = useUiStore();
@@ -32,8 +34,14 @@ const operationCount = computed(() => fileOperationStore.activeCount);
 const tunnelCount = computed(() => Object.values(tunnelStore.runtime).filter(
   (tunnel) => ["running", "starting", "stopping"].includes(tunnel.status),
 ).length);
-const needsConfirmation = computed(() => hasUnsavedFile.value || editorStore.isSaving
-  || sessionCount.value || transferCount.value || tunnelCount.value || operationCount.value);
+const hasProtectedEditor = computed(() => hasUnsavedFile.value || editorStore.isSaving);
+const hasActiveWork = computed(() =>
+  Boolean(sessionCount.value || transferCount.value || tunnelCount.value || operationCount.value),
+);
+// 关闭「退出前确认」只跳过会话 / 传输 / 文件操作 / 隧道的提醒；编辑器里未保存或正在保存的文件始终受保护，避免静默丢改动
+const needsConfirmation = computed(() =>
+  hasProtectedEditor.value || (settingsStore.confirmOnClose && hasActiveWork.value),
+);
 
 onMounted(async () => {
   if (!appWindow) return;

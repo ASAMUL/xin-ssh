@@ -71,6 +71,8 @@ export const useSettingsStore = defineStore("settings", {
     terminalBellStyle: (state) =>
       normalizeTerminalBellStyle(state.settings?.terminalBellStyle),
     terminalMacOptionIsMeta: (state) => Boolean(state.settings?.terminalMacOptionIsMeta),
+    restoreSessionsOnStartup: (state) => state.settings?.restoreSessionsOnStartup ?? true,
+    confirmOnClose: (state) => state.settings?.confirmOnClose ?? true,
     showMonitorSidebar: (state) => state.settings?.showMonitorSidebar ?? true,
     showFileExplorer: (state) => state.settings?.showFileExplorer ?? true,
     showFileTree: (state) => state.settings?.showFileTree ?? true,
@@ -229,6 +231,16 @@ export const useSettingsStore = defineStore("settings", {
     setTerminalMacOptionIsMeta(terminalMacOptionIsMeta) {
       return this.applySettingsPatch({
         terminalMacOptionIsMeta: Boolean(terminalMacOptionIsMeta),
+      });
+    },
+    setRestoreSessionsOnStartup(restoreSessionsOnStartup) {
+      return this.applySettingsPatch({
+        restoreSessionsOnStartup: Boolean(restoreSessionsOnStartup),
+      });
+    },
+    setConfirmOnClose(confirmOnClose) {
+      return this.applySettingsPatch({
+        confirmOnClose: Boolean(confirmOnClose),
       });
     },
     // 全局终端背景图；单个连接可在外观面板里覆盖成自己的一张

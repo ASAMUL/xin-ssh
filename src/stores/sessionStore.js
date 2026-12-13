@@ -250,10 +250,13 @@ export const useSessionStore = defineStore("sessions", {
       return session;
     },
     // 工作区只保存可重新解析的连接引用；恢复后生成新的运行时 sessionId，避免复用旧事件和文件状态。
+    // 用户关闭「启动时恢复上次会话」时直接留在连接首页，不自动重连旧标签。
     restorePersistedSessions() {
-      if (this.hasRestoredSessions || !useSettingsStore().settings) return false;
+      const settingsStore = useSettingsStore();
+      if (this.hasRestoredSessions || !settingsStore.settings) return false;
       this.hasRestoredSessions = true;
-      const restore = useSettingsStore().sessionRestore;
+      if (!settingsStore.restoreSessionsOnStartup) return false;
+      const restore = settingsStore.sessionRestore;
       const profiles = new Map(useProfileStore().activeProfiles.map((profile) => [profile.id, profile]));
       const restored = [];
       this.isRestoringSessions = true;
