@@ -12,6 +12,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { useUiStore } from "../../stores/uiStore";
 import { useCredentialStore } from "../../stores/credentialStore";
 import { useTerminalContextMenu } from "../../composables/useTerminalContextMenu";
+import { useTerminalFontStack } from "../../composables/useTerminalFontStack";
 import { GLASS_REGULAR, LiquidContextMenu } from "vuerre";
 import { localizeError } from "../../utils/appError";
 import { usesSavedCredentials } from "../../utils/authentication";
@@ -24,7 +25,6 @@ import {
   TERMINAL_THEME_GROUPS,
   buildTerminalChrome,
   getTerminalTheme,
-  resolveTerminalFontStack,
   resolveThemeVariant,
 } from "../../config/terminalThemes";
 import {
@@ -101,9 +101,7 @@ const activeTheme = computed(() => getTerminalTheme(settingsStore.terminalTheme)
 const displayTheme = computed(() =>
   themeVariant(hoveredThemeId.value ? getTerminalTheme(hoveredThemeId.value) : activeTheme.value),
 );
-const terminalFontStack = computed(() =>
-  resolveTerminalFontStack(settingsStore.terminalFontFamily),
-);
+const terminalFontStack = useTerminalFontStack();
 const themeGroups = computed(() =>
   TERMINAL_THEME_GROUPS.map((group) => ({
     id: group,

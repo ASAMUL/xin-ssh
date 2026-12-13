@@ -6,7 +6,8 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { RefreshCw } from "@respeak/lucide-motion-vue";
 import ContainerLogConsole from "./ContainerLogConsole.vue";
 import MotionIcon from "../MotionIcon.vue";
-import { getTerminalTheme, resolveTerminalFontStack, resolveThemeVariant } from "../../config/terminalThemes";
+import { useTerminalFontStack } from "../../composables/useTerminalFontStack";
+import { getTerminalTheme, resolveThemeVariant } from "../../config/terminalThemes";
 import { cancelFileOperation, exportContainerLogs, startContainerLogs } from "../../services/workspaceApi";
 import {
   CONTAINER_LOG_SINCE_OPTIONS,
@@ -45,7 +46,7 @@ const theme = computed(() => resolveThemeVariant(
   settingsStore.terminalAppearance,
   resolvedAppearance.value,
 ));
-const fontFamily = computed(() => resolveTerminalFontStack(settingsStore.terminalFontFamily));
+const fontFamily = useTerminalFontStack();
 // xterm 四周的留白也要是画布色，不然露出一圈玻璃
 const canvasStyle = computed(() => ({ background: theme.value.xterm.background }));
 
