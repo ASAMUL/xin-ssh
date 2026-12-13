@@ -133,3 +133,33 @@
   text-align: center;
   pointer-events: none;
 }
+
+/* 视觉响铃：不整屏白闪刺眼，只用主题强调色绕内圈轻轻亮一下，减少动态效果下仍保留柔和提示 */
+.terminal-viewport.is-bell-flash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 2px var(--term-accent, var(--xin-accent)),
+    inset 0 0 28px rgb(var(--xin-accent-rgb) / 0.16);
+  pointer-events: none;
+  animation: terminal-bell-flash 180ms ease-out forwards;
+}
+
+@keyframes terminal-bell-flash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-viewport.is-bell-flash::before {
+    animation: none;
+    opacity: 0.65;
+  }
+}

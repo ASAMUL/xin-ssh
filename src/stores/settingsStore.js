@@ -14,6 +14,15 @@ import {
   normalizeTerminalMaterial,
   normalizeTerminalThemeId,
 } from "../config/terminalThemes";
+import {
+  DEFAULT_TERMINAL_CURSOR_BLINK,
+  normalizeTerminalBellStyle,
+  normalizeTerminalCursorStyle,
+  normalizeTerminalLetterSpacing,
+  normalizeTerminalLineHeight,
+  normalizeTerminalRightClickAction,
+  normalizeTerminalScrollback,
+} from "../config/terminalSettings";
 
 const MONITOR_REFRESH_SECONDS_OPTIONS = [2, 5, 10, 30];
 const DEFAULT_MONITOR_REFRESH_SECONDS = 5;
@@ -46,6 +55,22 @@ export const useSettingsStore = defineStore("settings", {
     terminalFontFamily: (state) =>
       normalizeTerminalFontFamily(state.settings?.terminalFontFamily),
     terminalFontSize: (state) => normalizeTerminalFontSize(state.settings?.terminalFontSize),
+    terminalCursorStyle: (state) =>
+      normalizeTerminalCursorStyle(state.settings?.terminalCursorStyle),
+    terminalCursorBlink: (state) =>
+      state.settings?.terminalCursorBlink ?? DEFAULT_TERMINAL_CURSOR_BLINK,
+    terminalLineHeight: (state) =>
+      normalizeTerminalLineHeight(state.settings?.terminalLineHeight),
+    terminalLetterSpacing: (state) =>
+      normalizeTerminalLetterSpacing(state.settings?.terminalLetterSpacing),
+    terminalScrollback: (state) =>
+      normalizeTerminalScrollback(state.settings?.terminalScrollback),
+    terminalCopyOnSelect: (state) => Boolean(state.settings?.terminalCopyOnSelect),
+    terminalRightClickAction: (state) =>
+      normalizeTerminalRightClickAction(state.settings?.terminalRightClickAction),
+    terminalBellStyle: (state) =>
+      normalizeTerminalBellStyle(state.settings?.terminalBellStyle),
+    terminalMacOptionIsMeta: (state) => Boolean(state.settings?.terminalMacOptionIsMeta),
     showMonitorSidebar: (state) => state.settings?.showMonitorSidebar ?? true,
     showFileExplorer: (state) => state.settings?.showFileExplorer ?? true,
     showFileTree: (state) => state.settings?.showFileTree ?? true,
@@ -158,6 +183,52 @@ export const useSettingsStore = defineStore("settings", {
     setTerminalFontSize(terminalFontSize) {
       return this.patchSettings({
         terminalFontSize: normalizeTerminalFontSize(terminalFontSize),
+      });
+    },
+    // 以下终端偏好改动后需立刻反映到全部已打开的终端实例，落盘失败不回滚界面状态（与主题/外观偏好一致）
+    setTerminalCursorStyle(terminalCursorStyle) {
+      return this.applySettingsPatch({
+        terminalCursorStyle: normalizeTerminalCursorStyle(terminalCursorStyle),
+      });
+    },
+    setTerminalCursorBlink(terminalCursorBlink) {
+      return this.applySettingsPatch({
+        terminalCursorBlink: Boolean(terminalCursorBlink),
+      });
+    },
+    setTerminalLineHeight(terminalLineHeight) {
+      return this.applySettingsPatch({
+        terminalLineHeight: normalizeTerminalLineHeight(terminalLineHeight),
+      });
+    },
+    setTerminalLetterSpacing(terminalLetterSpacing) {
+      return this.applySettingsPatch({
+        terminalLetterSpacing: normalizeTerminalLetterSpacing(terminalLetterSpacing),
+      });
+    },
+    setTerminalScrollback(terminalScrollback) {
+      return this.applySettingsPatch({
+        terminalScrollback: normalizeTerminalScrollback(terminalScrollback),
+      });
+    },
+    setTerminalCopyOnSelect(terminalCopyOnSelect) {
+      return this.applySettingsPatch({
+        terminalCopyOnSelect: Boolean(terminalCopyOnSelect),
+      });
+    },
+    setTerminalRightClickAction(terminalRightClickAction) {
+      return this.applySettingsPatch({
+        terminalRightClickAction: normalizeTerminalRightClickAction(terminalRightClickAction),
+      });
+    },
+    setTerminalBellStyle(terminalBellStyle) {
+      return this.applySettingsPatch({
+        terminalBellStyle: normalizeTerminalBellStyle(terminalBellStyle),
+      });
+    },
+    setTerminalMacOptionIsMeta(terminalMacOptionIsMeta) {
+      return this.applySettingsPatch({
+        terminalMacOptionIsMeta: Boolean(terminalMacOptionIsMeta),
       });
     },
     // 全局终端背景图；单个连接可在外观面板里覆盖成自己的一张

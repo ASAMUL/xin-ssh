@@ -1,0 +1,143 @@
+/* 设置 → 终端光标（TerminalCursorSetting.vue 专用，scoped 引入）。
+   预览卡借用当前终端主题自己的画布色（由模板通过 --preview-* 注入），在浅色/深色应用里都真实呈现终端观感；
+   分段控件里的三种几何光标图标走 currentColor，跟着选中水滴自动切色。 */
+
+.terminal-cursor-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  overflow: hidden;
+  border-radius: var(--xin-radius-sm);
+  background: var(--preview-bg);
+  color: var(--preview-fg);
+  font-family: var(--preview-font);
+  font-size: var(--preview-size);
+  line-height: var(--preview-line-height);
+  letter-spacing: var(--preview-letter-spacing);
+  box-shadow:
+    0 0 0 1px rgb(var(--xin-ink-rgb) / 0.1),
+    0 2px 8px -4px rgb(var(--xin-shadow-rgb) / 0.18);
+  user-select: none;
+}
+
+/* 只用来量字高：不占位置、不显示 */
+.preview-probe {
+  position: absolute;
+  line-height: normal;
+  visibility: hidden;
+}
+
+.preview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+  white-space: nowrap;
+}
+
+.preview-prompt {
+  color: var(--preview-green);
+}
+
+.preview-dir {
+  color: var(--preview-blue);
+}
+
+.preview-cmd {
+  color: var(--preview-fg);
+}
+
+.preview-muted {
+  color: var(--preview-muted);
+}
+
+.preview-cursor-slot {
+  display: inline-flex;
+  align-items: center;
+  height: 1.15em;
+  margin-left: 1px;
+  vertical-align: middle;
+}
+
+.preview-cursor {
+  display: inline-block;
+  background: var(--preview-cursor);
+}
+
+.preview-cursor.is-block {
+  width: 0.58em;
+  height: 1.1em;
+  border-radius: 1.5px;
+}
+
+.preview-cursor.is-bar {
+  width: 2px;
+  height: 1.12em;
+  border-radius: 1px;
+}
+
+.preview-cursor.is-underline {
+  width: 0.62em;
+  height: 2px;
+  align-self: flex-end;
+  border-radius: 1px;
+}
+
+.preview-cursor.is-blinking {
+  animation: settings-cursor-blink 1.06s steps(1, end) infinite;
+}
+
+@keyframes settings-cursor-blink {
+  0%,
+  54% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-cursor.is-blinking {
+    animation: none;
+  }
+}
+
+/* 分段按钮前导几何图标：不用近似文字图标，直接画方块 / 竖线 / 下划线，一眼认出区别 */
+.cursor-glyph {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+
+.cursor-glyph::before {
+  content: "";
+  display: block;
+  background: currentColor;
+}
+
+.cursor-glyph--block::before {
+  width: 7px;
+  height: 11px;
+  border-radius: 1.5px;
+}
+
+.cursor-glyph--bar::before {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+}
+
+.cursor-glyph--underline {
+  align-items: flex-end;
+}
+
+.cursor-glyph--underline::before {
+  width: 9px;
+  height: 2px;
+  border-radius: 1px;
+}

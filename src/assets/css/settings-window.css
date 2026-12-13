@@ -1,6 +1,6 @@
 /* 设置窗口（SettingsPanel.vue 专用，scoped 引入）。
    左导航 + 右内容的骨架在全局的 nav-window.css（系统信息弹窗也用同一套），右边每一页用 form-list.css
-   的分组卡片，和连接表单是同一套样子；这里只剩设置窗口自己的外壳尺寸和页内控件。
+   的分组卡片，页内分段控件与滑块在全局 settings-controls.css；这里只保留窗口外壳尺寸和路径文本行为。
    隧道面板还在用 modal-forms.css 里的 .settings-panel 外壳，所以这里另起 .settings-window。 */
 
 .settings-window {
@@ -12,44 +12,6 @@
   min-width: 0;
   display: flex;
   overflow: hidden;
-}
-
-/* —— 明暗分段控件：和连接表单的认证方式同一种样子（浅灰轨道 + 樱色水滴）——
-   Nuxt UI 的 pill 默认是一块实心主色，压在这一页的白卡片上太跳 */
-.appearance-switch {
-  width: 300px;
-  max-width: 100%;
-}
-
-.appearance-switch :deep([data-slot="list"]) {
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: rgb(var(--xin-ink-rgb) / 0.06);
-}
-
-.appearance-switch :deep([data-slot="trigger"]) {
-  height: 28px;
-  gap: 6px;
-  padding: 0 10px;
-  color: var(--xin-text-secondary);
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 560;
-}
-
-.appearance-switch :deep([data-slot="trigger"][data-state="active"]) {
-  color: var(--lg-droplet-rose-text);
-}
-
-.appearance-switch :deep([data-slot="indicator"]) {
-  border-radius: 8px;
-  background: var(--lg-droplet-rose);
-  box-shadow: var(--lg-droplet-rose-shadow);
-}
-
-.settings-select {
-  min-width: 132px;
 }
 
 /* 目录路径写在卡片下面，长路径折行而不是被截断，也要能选中复制 */

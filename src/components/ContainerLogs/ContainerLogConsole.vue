@@ -16,6 +16,8 @@ const props = defineProps({
   theme: { type: Object, required: true },
   fontFamily: { type: String, required: true },
   fontSize: { type: Number, required: true },
+  lineHeight: { type: Number, required: true },
+  letterSpacing: { type: Number, required: true },
 });
 // 画布建好了才能开始读：之前到的输出没处写
 const emit = defineEmits(["ready"]);
@@ -45,7 +47,8 @@ onMounted(() => {
     fontFamily: props.fontFamily,
     fontSize: props.fontSize,
     ...resolveTerminalTextOptions(props.theme),
-    lineHeight: 1.18,
+    lineHeight: props.lineHeight,
+    letterSpacing: props.letterSpacing,
     scrollback: SCROLLBACK_LINES,
     theme: logTheme(),
   });
@@ -73,11 +76,13 @@ onBeforeUnmount(() => {
   terminal = null;
 });
 
-watch(() => [props.theme, props.fontFamily, props.fontSize], () => {
+watch(() => [props.theme, props.fontFamily, props.fontSize, props.lineHeight, props.letterSpacing], () => {
   if (!terminal) return;
   terminal.options.theme = logTheme();
   terminal.options.fontFamily = props.fontFamily;
   terminal.options.fontSize = props.fontSize;
+  terminal.options.lineHeight = props.lineHeight;
+  terminal.options.letterSpacing = props.letterSpacing;
   Object.assign(terminal.options, resolveTerminalTextOptions(props.theme));
   scheduleLayout();
 });

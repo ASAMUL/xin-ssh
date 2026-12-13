@@ -9,6 +9,9 @@ import { useSettingsStore, SSH_KEEPALIVE_SECONDS_OPTIONS } from "../../stores/se
 import { useUiStore } from "../../stores/uiStore";
 import NavWindowPane from "../NavWindowPane.vue";
 import GlassTintSetting from "./GlassTintSetting.vue";
+import TerminalCursorSetting from "./TerminalCursorSetting.vue";
+import TerminalDisplaySetting from "./TerminalDisplaySetting.vue";
+import TerminalInteractionSetting from "./TerminalInteractionSetting.vue";
 import WallpaperSetting from "./WallpaperSetting.vue";
 
 const emit = defineEmits(["close"]);
@@ -122,7 +125,7 @@ async function openWorkspaceDir() {
                   <UTabs
                     v-model="appearanceMode"
                     v-liquid-stretch="appearanceMode"
-                    class="appearance-switch"
+                    class="settings-segment settings-segment--wide"
                     variant="pill"
                     size="sm"
                     :items="appearanceItems"
@@ -139,7 +142,11 @@ async function openWorkspaceDir() {
 
         <template #terminal>
           <NavWindowPane :title="t('settings.terminal')">
+            <TerminalCursorSetting />
+            <TerminalDisplaySetting />
+            <TerminalInteractionSetting />
             <section class="form-section">
+              <h4 class="form-section-title">{{ t("settings.terminalAssistant") }}</h4>
               <div class="form-list">
                 <label class="form-row form-row-split">
                   <span class="form-row-label">{{ t("settings.commandSuggestions") }}</span>

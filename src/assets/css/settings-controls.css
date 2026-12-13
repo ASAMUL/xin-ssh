@@ -1,0 +1,92 @@
+/* ————————————————————————————————————————————————————————————
+   设置窗口内的共享控件样式（main.css 引入）
+   设置页拆成了多个独立组件（外观、光标、排版、交互等），它们共用同一种 iOS 樱色水滴分段控件
+   和带复位按钮的滑块行；收进这一份全局样式，保证同一扇窗口里每排控件的高度、圆角和滑块节奏一致。
+   注意：这里是全局 CSS，不写 :deep()。
+   ———————————————————————————————————————————————————————————— */
+
+.settings-segment {
+  width: 280px;
+  max-width: 100%;
+}
+
+.settings-segment--wide {
+  width: 300px;
+}
+
+.settings-segment--sm {
+  width: 236px;
+}
+
+.settings-segment [data-slot="list"] {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(var(--xin-ink-rgb) / 0.06);
+}
+
+.settings-segment [data-slot="trigger"] {
+  height: 28px;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--xin-text-secondary);
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+.settings-segment [data-slot="leadingIcon"] {
+  width: 14px;
+  height: 14px;
+}
+
+.settings-segment [data-slot="trigger"][data-state="active"] {
+  color: var(--lg-droplet-rose-text);
+}
+
+.settings-segment [data-slot="indicator"] {
+  border-radius: 8px;
+  background: var(--lg-droplet-rose);
+  box-shadow: var(--lg-droplet-rose-shadow);
+}
+
+.settings-select {
+  min-width: 132px;
+}
+
+.settings-select--wide {
+  min-width: 168px;
+}
+
+/* 设置页里的带数值滑块行：左标签、右等宽数字与按需出现的复位按钮，下方 USlider */
+.settings-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-slider-label {
+  color: var(--xin-text);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.settings-slider-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-slider-value {
+  color: var(--xin-text-muted);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}

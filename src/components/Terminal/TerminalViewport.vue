@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useTimeoutFn } from "@vueuse/core";
+import { useThrottleFn, useTimeoutFn } from "@vueuse/core";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
@@ -12,12 +12,16 @@ import "@xterm/xterm/css/xterm.css";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import TerminalSearchPanel from "./TerminalSearchPanel.vue";
 import { buildSearchDecorations, buildXtermTheme, resolveTerminalTextOptions } from "../../config/terminalThemes";
+import { buildTerminalBehaviorOptions } from "../../config/terminalSettings";
+import { playTerminalBellSound } from "../../utils/terminalBell";
 import { loadCommandHistory, recordCommand, suggestCommand } from "../../services/commandHistory";
 import { resolveRemoteHome } from "../../services/workspaceApi";
 import { useTerminalGuard } from "../../composables/useTerminalGuard";
 import { useTerminalLinks } from "../../composables/useTerminalLinks";
 import { createCommandMarks } from "../../utils/commandMarks";
 import { createCommandSuggest } from "../../utils/commandSuggest";
+import { createCopyOnSelect } from "../../utils/copyOnSelect";
+import { isMac } from "../../utils/platform";
 import { createTerminalCwd } from "../../utils/terminalCwd";
 import { historySearchCommand } from "../../utils/dangerousCommands";
 import { registerTerminalLinks } from "../../utils/terminalLinkProvider";
@@ -48,13 +52,16 @@ const terminalGuard = useTerminalGuard();
 const terminalLinks = useTerminalLinks();
 const { t } = useI18n();
 // 链接上的修饰键在 Mac 上是 ⌘
-const LINK_MODIFIER = /Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
+const LINK_MODIFIER = isMac ? "⌘" : "Ctrl";
 // URL 指向这些主机时，说的是服务器自己，不是本机
 const LOOPBACK_HOSTS = new Set(["localhost", "0.0.0.0", "[::1]", "[::]"]);
 // 行列数只在调大小时有用（排 vim / tmux 的版面），停手一秒就收起，不常驻
 const SIZE_HINT_MS = 1000;
 // 刚挂载、刚切回来时 fit 会顺手校正一次尺寸，字体加载完还会再量一次；那不是用户在调大小，不报
 const SIZE_HINT_QUIET_MS = 600;
+const BELL_FLASH_MS = 180;
+// 长按退格会连着响铃：每次都重新闪才看得出还在响，但一秒不超过三下，免得对光敏感的人不适
+const BELL_FLASH_INTERVAL_MS = 350;
 const session = computed(() => sessionStore.findSession(props.sessionId));
 // 后台终端仍需向原会话回复光标/设备查询；不能因不可见而关闭整个输入通道。
 const canSendData = computed(() => session.value?.status === "connected"
@@ -68,6 +75,12 @@ const linkHint = ref(null);
 // 调整大小时浮在终端中间的行列数：{ cols, rows }
 const sizeHint = ref(null);
 const { start: scheduleSizeHintHide } = useTimeoutFn(() => { sizeHint.value = null; }, SIZE_HINT_MS, { immediate: false });
+const isBellFlashing = ref(false);
+const { start: scheduleBellFlashHide } = useTimeoutFn(() => { isBellFlashing.value = false; }, BELL_FLASH_MS, { immediate: false });
+const flashBell = useThrottleFn(() => {
+  isBellFlashing.value = true;
+  scheduleBellFlashHide();
+}, BELL_FLASH_INTERVAL_MS);
 let sizeHintQuietUntil = 0;
 const searchAddon = shallowRef(null);
 const searchPanel = ref(null);
@@ -86,12 +99,14 @@ let resizeObserver = null;
 let commandMarks = null;
 let commandSuggest = null;
 let terminalCwd = null;
+let copyOnSelect = null;
 let detachSink = null;
 let linkProvider = null;
 let layoutFrame = null;
 let disposed = false;
-// 上一次真正设到 xterm 上的外观；切回这个终端时外观多半没变，没变就不重设
-let appliedAppearance = null;
+// 上一次真正设到 xterm 上的外观与排版，分拆记录：拖行高 / 字间距滑块时不必清空主题字形图集或重建命令标记
+let appliedTheme = null;
+let appliedTypography = null;
 const webglHolder = { release: releaseWebgl };
 const listeners = [];
 
@@ -100,17 +115,22 @@ onMounted(() => {
   terminal = new Terminal({
     allowProposedApi: true,
     allowTransparency: true,
-    cursorBlink: true,
     fontFamily: props.fontFamily,
     fontSize: props.fontSize,
     ...resolveTerminalTextOptions(props.theme),
-    lineHeight: 1.18,
-    scrollback: 8000,
+    ...buildTerminalBehaviorOptions(settingsStore),
     cols: session.value?.terminalColumns ?? 120,
     rows: session.value?.terminalRows ?? 32,
     disableStdin: !canSendData.value,
     theme: buildXtermTheme(props.theme, props.material),
   });
+  appliedTheme = [props.theme, props.material];
+  appliedTypography = [
+    props.fontFamily,
+    props.fontSize,
+    settingsStore.terminalLineHeight,
+    settingsStore.terminalLetterSpacing,
+  ];
   fitAddon = new FitAddon();
   searchAddon.value = new SearchAddon();
   terminal.loadAddon(fitAddon);
@@ -149,6 +169,11 @@ onMounted(() => {
   terminal.attachCustomKeyEventHandler(handleTerminalKey);
   // 捕获阶段：赶在 xterm 自己的粘贴处理之前，生产机上多行粘贴先确认
   terminalMount.value.addEventListener("paste", guardPaste, true);
+  // 复制后不清空选区：用户要看得到自己刚才选中了哪一段
+  copyOnSelect = createCopyOnSelect(terminal, terminalMount.value, {
+    isEnabled: () => settingsStore.terminalCopyOnSelect,
+    writeText: (text) => navigator.clipboard.writeText(text),
+  });
   listeners.push(
     terminal.onData((data) => {
       if (canSendData.value) {
@@ -163,6 +188,8 @@ onMounted(() => {
       }
       showSizeHint(cols, rows);
     }),
+    terminal.onBell(handleBell),
+    terminal.onWriteParsed(restoreCursorBlink),
   );
   sizeHintQuietUntil = performance.now() + SIZE_HINT_QUIET_MS;
   detachSink = sessionStore.attachTerminalSink(props.sessionId, props.revision, (data) => terminal.write(data));
@@ -176,6 +203,7 @@ onBeforeUnmount(() => {
   disposed = true;
   cancelAnimationFrame(layoutFrame);
   terminalMount.value?.removeEventListener("paste", guardPaste, true);
+  copyOnSelect?.dispose();
   detachSink?.();
   linkProvider?.dispose();
   resizeObserver?.disconnect();
@@ -207,7 +235,35 @@ watch(() => props.active, (active) => {
     sizeHint.value = null;
   }
 }, { flush: "post" });
-watch(() => [props.theme, props.material, props.fontFamily, props.fontSize], updateAppearance);
+watch(
+  () => [
+    props.theme,
+    props.material,
+    props.fontFamily,
+    props.fontSize,
+    settingsStore.terminalLineHeight,
+    settingsStore.terminalLetterSpacing,
+  ],
+  updateAppearance,
+);
+// 光标、回滚行数与 Meta 键选项不依赖画布尺寸，后台已挂载的终端也可以就地同步，切回去无需等待。
+// 回滚行数只在已打开的终端上调大：调小会当场裁掉旧输出、找不回来，xterm 的滚动条还会停在裁之前的位置滚不动；
+// 小的那档留给之后新建的终端
+watch(
+  () => [
+    settingsStore.terminalCursorStyle,
+    settingsStore.terminalCursorBlink,
+    settingsStore.terminalScrollback,
+    settingsStore.terminalMacOptionIsMeta,
+  ],
+  ([cursorStyle, cursorBlink, scrollback, macOptionIsMeta]) => {
+    if (!terminal || disposed) return;
+    terminal.options.cursorStyle = cursorStyle;
+    terminal.options.cursorBlink = cursorBlink;
+    terminal.options.scrollback = Math.max(terminal.options.scrollback, scrollback);
+    terminal.options.macOptionIsMeta = macOptionIsMeta;
+  },
+);
 
 // 隐藏节点的尺寸为零，不能拿来覆盖 PTY 大小；字体完成加载后再量一次可见区域。
 function scheduleLayout() {
@@ -222,18 +278,39 @@ function scheduleLayout() {
 }
 
 // 切换终端时每次都会走到这里。重设主题不便宜：xterm 会清空字形图集整屏重画，
-// 命令标记也会把整个回滚区的提示符装饰撤掉重建——所以外观真变了才设。
+// 命令标记也会把整个回滚区的提示符装饰撤掉重建——所以把主题和排版拆开比对，真变了才设。
 function updateAppearance() {
   if (!terminal || !props.active || disposed) return;
-  const next = [props.theme, props.material, props.fontFamily, props.fontSize];
-  if (!appliedAppearance || next.some((value, index) => value !== appliedAppearance[index])) {
-    appliedAppearance = next;
+  const nextTheme = [props.theme, props.material];
+  const nextTypography = [
+    props.fontFamily,
+    props.fontSize,
+    settingsStore.terminalLineHeight,
+    settingsStore.terminalLetterSpacing,
+  ];
+  const themeChanged = !appliedTheme || nextTheme.some((value, index) => value !== appliedTheme[index]);
+  const typographyChanged = !appliedTypography
+    || nextTypography.some((value, index) => value !== appliedTypography[index]);
+  const fontChanged = !appliedTypography
+    || appliedTypography[0] !== nextTypography[0]
+    || appliedTypography[1] !== nextTypography[1];
+
+  if (themeChanged) {
+    appliedTheme = nextTheme;
     terminal.options.theme = buildXtermTheme(props.theme, props.material);
+    Object.assign(terminal.options, resolveTerminalTextOptions(props.theme));
+  }
+  if (typographyChanged) {
+    appliedTypography = nextTypography;
+    terminal.options.fontFamily = nextTypography[0];
+    terminal.options.fontSize = nextTypography[1];
+    terminal.options.lineHeight = nextTypography[2];
+    terminal.options.letterSpacing = nextTypography[3];
+  }
+  // 装饰层直接引用主题色与字号/字体，这两类变化时才重建，行高与字间距改动走后面的 layout 即可
+  if (themeChanged || fontChanged) {
     commandMarks.setTheme(props.theme);
     commandSuggest.setTheme(props.theme);
-    terminal.options.fontFamily = props.fontFamily;
-    terminal.options.fontSize = props.fontSize;
-    Object.assign(terminal.options, resolveTerminalTextOptions(props.theme));
   }
   scheduleLayout();
   document.fonts?.ready.then(scheduleLayout);
@@ -303,7 +380,9 @@ function handleTerminalKey(event) {
     openSearch();
     return false;
   }
-  if (key === "c" && terminal.hasSelection()) {
+  // 已经自动复制过的选区不再占用 Ctrl+C，否则 tail -f 时选过字，第一下 Ctrl+C 停不掉程序；
+  // 全选、查找选中的没有自动复制过，照旧先复制。按着 Shift 的不是中断，一律当复制
+  if (key === "c" && terminal.hasSelection() && (event.shiftKey || !copyOnSelect.hasCopiedSelection())) {
     event.preventDefault();
     copySelection();
     return false;
@@ -424,6 +503,24 @@ function ensureSnippetsLoaded() {
   if (!snippetStore.loaded) snippetStore.loadSnippets();
 }
 
+// 只响应当前活跃标签的响铃，避免后台标签跑任务时突然闪烁或发声打扰正在操作的会话
+function handleBell() {
+  if (disposed || !props.active) return;
+  const style = settingsStore.terminalBellStyle;
+  if (style === "visual") {
+    flashBell();
+  } else if (style === "sound") {
+    playTerminalBellSound();
+  }
+}
+
+// htop、vim 这类程序恢复光标时会带上「关闭闪烁」（CSI ?12l），xterm 收到后直接改掉自己的选项，
+// 退出后光标就一直不闪了。闪不闪听用户在设置里选的，被改掉就改回来
+function restoreCursorBlink() {
+  const cursorBlink = settingsStore.terminalCursorBlink;
+  if (terminal.options.cursorBlink !== cursorBlink) terminal.options.cursorBlink = cursorBlink;
+}
+
 async function copySelection() {
   const selection = terminal.getSelection();
   if (!selection) return;
@@ -521,7 +618,14 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="viewportRoot" v-show="active" class="terminal-viewport" :inert="!active" data-terminal-drop>
+  <div
+    ref="viewportRoot"
+    v-show="active"
+    class="terminal-viewport"
+    :class="{ 'is-bell-flash': isBellFlashing }"
+    :inert="!active"
+    data-terminal-drop
+  >
     <div ref="terminalMount" class="terminal-xterm"></div>
     <div v-if="linkHint" class="terminal-link-hint liquid-tooltip" :style="{ left: `${linkHint.x}px`, top: `${linkHint.y}px` }">
       {{ linkHint.text }}

@@ -312,6 +312,8 @@ function handleOpenChange(open) {
         :theme="theme"
         :font-family="fontFamily"
         :font-size="settingsStore.terminalFontSize"
+        :line-height="settingsStore.terminalLineHeight"
+        :letter-spacing="settingsStore.terminalLetterSpacing"
         @ready="start"
       />
       <UAlert

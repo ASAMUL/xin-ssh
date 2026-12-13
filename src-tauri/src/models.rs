@@ -70,6 +70,33 @@ pub struct WorkspaceSettings {
     pub follow_terminal_cwd: bool,
     #[serde(default = "default_terminal_font_size")]
     pub terminal_font_size: u16,
+    // 终端光标样式：block（方块）| bar（竖线）| underline（下划线）
+    #[serde(default = "default_terminal_cursor_style")]
+    pub terminal_cursor_style: String,
+    // 光标闪烁：默认开启，和现有终端体验保持一致
+    #[serde(default = "default_true")]
+    pub terminal_cursor_blink: bool,
+    // 终端行高倍率（1.0~1.6），默认沿用原先的 1.18，避免老用户升级后版面跳动
+    #[serde(default = "default_terminal_line_height")]
+    pub terminal_line_height: f64,
+    // 终端字间距（整数 px，0~4），默认 0
+    #[serde(default)]
+    pub terminal_letter_spacing: u16,
+    // 终端回滚缓冲行数，默认沿用 8000 行
+    #[serde(default = "default_terminal_scrollback")]
+    pub terminal_scrollback: u32,
+    // 鼠标拖选或双击选中后自动写入剪贴板（Xshell / PuTTY / FinalShell 常见习惯）
+    #[serde(default)]
+    pub terminal_copy_on_select: bool,
+    // 终端右键行为：menu（弹出右键菜单）| paste（直接粘贴剪贴板文字）
+    #[serde(default = "default_terminal_right_click_action")]
+    pub terminal_right_click_action: String,
+    // 终端响铃提示：none（关闭）| visual（画面闪烁）| sound（轻提示音）
+    #[serde(default = "default_terminal_bell_style")]
+    pub terminal_bell_style: String,
+    // macOS 下把 Option 键当作 Meta（方便 bash / emacs / vim 快捷键），跨平台共享配置时保留该字段
+    #[serde(default)]
+    pub terminal_mac_option_is_meta: bool,
     // 工作区面板布局：显隐开关 + splitpanes 百分比，serde default 兼容旧 settings.json
     #[serde(default = "default_true")]
     pub show_monitor_sidebar: bool,
@@ -127,6 +154,15 @@ impl Default for WorkspaceSettings {
             command_suggestions: true,
             follow_terminal_cwd: true,
             terminal_font_size: default_terminal_font_size(),
+            terminal_cursor_style: default_terminal_cursor_style(),
+            terminal_cursor_blink: true,
+            terminal_line_height: default_terminal_line_height(),
+            terminal_letter_spacing: 0,
+            terminal_scrollback: default_terminal_scrollback(),
+            terminal_copy_on_select: false,
+            terminal_right_click_action: default_terminal_right_click_action(),
+            terminal_bell_style: default_terminal_bell_style(),
+            terminal_mac_option_is_meta: false,
             show_monitor_sidebar: true,
             show_file_explorer: true,
             show_file_tree: true,
@@ -272,6 +308,26 @@ pub fn default_terminal_material() -> String {
 
 pub fn default_terminal_font_size() -> u16 {
     14
+}
+
+pub fn default_terminal_cursor_style() -> String {
+    "block".to_string()
+}
+
+pub fn default_terminal_line_height() -> f64 {
+    1.18
+}
+
+pub fn default_terminal_scrollback() -> u32 {
+    8000
+}
+
+pub fn default_terminal_right_click_action() -> String {
+    "menu".to_string()
+}
+
+pub fn default_terminal_bell_style() -> String {
+    "none".to_string()
 }
 
 pub fn default_true() -> bool {
