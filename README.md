@@ -86,16 +86,13 @@ Xin SSH 是一个 SSH 客户端，把终端、文件管理和主机监控放在�
 设置窗口左边分六类，改完立即生效，也会自动存盘：
 
 - **外观**：明暗、玻璃通透度、应用壁纸（深浅各一张，可见度和模糊可调）
-- **终端**：光标形状、闪烁、失焦时的样式、行高、字间距、内容边距、最小对比度、回滚行数、制表位宽度、选中即复制、加粗用亮色、右键行为（菜单 / 复制粘贴 / 选中单词）、响铃（关闭 / 画面闪烁 / 提示音）、滚轮速度、平滑滚动、渲染方式
+- **终端**：光标形状和闪烁（带实时预览）、字体、字号、行高、字间距、边距、回滚行数、最小对比度、选中即复制、右键行为（菜单 / 复制粘贴 / 选中单词）、响铃、滚轮速度、平滑滚动、渲染方式
 - **补全**：命令联想开关、起始字符数、Tab 采纳、忽略大小写、提示来源（本连接 / 其他连接 / 命令片段）、本机命令记录的开关与清空
-- **编辑器**：字体跟随终端或单独指定、字号、Tab 宽度、自动换行、自动补全、行号、高亮当前行、括号匹配、自动闭合括号、显示空白字符
+- **编辑器**：字体、字号、缩进宽度、自动换行、行号、高亮当前行、括号匹配、显示空白字符、自动补全、自动闭合括号
 - **连接**：SSH 保活间隔、主机监控刷新间隔
-- **通用**：语言、首页列表样式、面板显隐、显示隐藏文件、文件面板跟随终端目录、关闭窗口前确认、顶部「全部会话」按钮的显示方式、配置目录
+- **通用**：语言、启动时恢复会话、关窗前确认、首页列表样式、「全部会话」按钮、面板显隐、配置目录
 
-终端配色、字体、字号和背景图仍在终端工具栏的「外观」面板里，可以一边调一边看效果。
-
-换下来的壁纸和终端背景图会自动清理：图片复制在配置目录的 `backgrounds/` 下，
-换图、清背景、删连接之后，不再被任何记录引用的那几张会在下次启动（或下一次改背景）时删掉。
+终端配色和背景图在终端工具栏的「外观」面板里，可以一边调一边看效果。
 
 ## 截图
 
@@ -117,7 +114,7 @@ Xin SSH 是一个 SSH 客户端，把终端、文件管理和主机监控放在�
 
 ## 下载
 
-去 [Releases](https://github.com/ASAMUL/xin-ssh/releases) 下载对应系统的安装包：
+去 [Releases](https://github.com/ASAMUL/xin-ssh/releases/latest) 下载对应系统的安装包：
 
 - **Windows**：`-setup.exe`
 - **macOS**：`.dmg`，Apple 芯片选 `aarch64`，Intel 选 `x64`
@@ -151,37 +148,26 @@ pnpm test          # 跑前端单元测试
 
 ### 改版本号
 
-版本号是 `0.1.6`，**三处必须一致**：
+`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 三处的 `version` **必须一致**，再编译一次让 `src-tauri/Cargo.lock` 跟上。`packages/vuerre` 是独立发布的组件库，版本不跟着走。
 
-| 文件 | 字段 | 作用 |
-| --- | --- | --- |
-| `package.json` | `version` | 前端包版本 |
-| `src-tauri/tauri.conf.json` | `version` | 安装包显示版本和文件名 |
-| `src-tauri/Cargo.toml` | `[package].version` | Rust crate 版本 |
+### 加一个设置项
 
-不用动的地方：`src-tauri/tauri.demo.conf.json` 没有 `version` 字段，会继承主配置；`packages/vuerre/package.json` 是内部组件库，版本独立；`pnpm-lock.yaml` 里的 `0.1.6` 是依赖 `citty` 的版本，跟应用无关。改完重新 `pnpm tauri build` 即可。
+以「光标形状」为例，缺一处就可能读不到、存不上或改了不生效：
 
-### 加一个设置项（终端类选项的完整链路）
-
-一个设置项会在下面这些地方出现。以「光标形状」为例，缺一处就可能读不到、存不上或改了不生效：
-
-1. **`src-tauri/src/models.rs`** 的 `WorkspaceSettings`：加字段，用 `#[serde(default = "...")]` 给默认值，并在 `impl Default` 里补上。这一步最关键——后端 `save_settings` 的字段白名单来自序列化后的这个结构体，字段没在这里声明，前端保存会直接报 `Unknown setting`。旧存档缺字段时靠 `serde(default)` 兜底，一般不用改 `schemaVersion`；只有**重命名/删掉**旧字段才需要在 `migrate_legacy_fields()` 里折算。
-2. **`src/config/preferenceOptions.js`**：可选值数组、默认值、归一化函数（如 `oneOf` / `clampInteger`）都写在这里。滑块的范围（min / max / step / fallback）也只在这一个地方定义，设置页和读档兜底共用。
-3. **`src/stores/settingsStore.js`**：普通项只加进 `OPTION_DEFINITIONS` 一张表——getter 由表自动生成，写盘统一走 `setOption(key, value)`。要跟主题、明暗、布局联动的特殊项才单独写 getter，并把归一化函数登记到 `EXTRA_OPTION_NORMALIZERS`，这样 `setOption` 也能改它。
-4. **`src/components/Settings/TerminalSettings.vue`**（或对应的分类组件）：用 `useSettingOptions({ key: debounceMs })` 声明，拿到的同名属性直接 `v-model`。滑块传 `DEFAULT_OPTION_WRITE_DEBOUNCE_MS` 防抖写盘，开关和下拉传 `0`。`src/composables/useSettingOption.js` 只是把 store 包成 `v-model`，通常不用改。
-5. **`src/components/Terminal/TerminalViewport.vue`**：把选项接到 xterm 实例。分两类，接错地方就会「改了不生效」：
-   - **外观类**（主题、字体、字号、行高、字间距…）：加进 `updateAppearance()` 的 `next` 比对数组，并写回 `terminal.options`。这里有 `appliedAppearance` 缓存，只有数组里的值变了才重设——重设主题会清空字形图集整屏重画，不能每次都做。新值没进这个数组，切回终端时就不会生效。
-   - **行为类**（光标、响铃、回滚、右键、滚动…）：加进 `behaviourOptions`，由那个 `watch` 直接 `Object.assign(terminal.options, next)`，不用重建终端。会改变格子大小的（行高、字间距、内边距）要触发 `scheduleLayout()` 重新量尺寸。
-6. **`src/i18n/messages.js`**：`zh-CN` 和 `en-US` 两份文案都要加，key 保持一致。
+1. **`src-tauri/src/models.rs`** 的 `WorkspaceSettings`：加字段和 `#[serde(default = "...")]`，并在 `impl Default` 里补上。后端只收这里有的字段，漏了前端保存会报 `Unknown setting`（`tests/preferenceOptions.test.js` 会查）。默认值要和加设置之前的行为一样，老用户升级后不该觉得哪里变了。
+2. **`src/config/preferenceOptions.js`**：可选值、滑块范围，以及 `SETTING_NORMALIZERS` 里的一行归一化函数。读取的 getter 由这张表自动生成。
+3. **`src/components/Settings/`** 里对应的那一页：`useSettingOptions(["cursorStyle"])` 拿到同名的 `v-model`。滑块用 `SettingSlider.vue`，并传 `SLIDER_WRITE_DEBOUNCE_MS`，停手才写盘。
+4. **用到它的地方**。终端的选项在 `TerminalViewport.vue` 分两类：
+   - 会改变格子大小的（字体、行高、字间距）和主题类的，加进 `typographyInputs()` / `themeInputs()`，由 `updateAppearance()` 比对后再设——重设主题会清空字形图集整屏重画，不能每次都做。
+   - 其余行为类的（光标、滚动、右键）加进 `preferenceOptions.js` 的 `buildTerminalBehaviorOptions()`，改了会直接同步到所有已打开的终端。
+5. **`src/i18n/messages.js`**：`zh-CN` 和 `en-US` 都要加。
 
 ### 几个容易踩的坑
 
-- **读取永远走归一化**：前端所有读取都经过 settingsStore 的 getter / `OPTION_DEFINITIONS`，拿到的一定是合法值；不要在组件里再写一遍「这个值认不认识」的判断。
-- **归一化值和滑块范围只有一份**：别在设置页里另写一套可选值或边界，改 `preferenceOptions.js` 一处即可。
-- **写盘只有一个入口**：设置页里统一用 `setOption`，它负责归一化 → 立即预览 → 防抖 → 串行写盘。绕开它直接改 `settings` 会丢失这些行为。
-- **保存失败不回滚**：`applySettingsPatch` / `setOption` 是乐观更新，写盘失败只在界面报错，内存里已是新值，下次启动会回落到旧值——这是刻意设计，不是 bug。
-- **旧值改名要迁移**：改了某个值的字符串（比如右键行为从 `paste` 改成 `copyPaste`），在 `preferenceOptions.js` 的 `LEGACY_*` 映射里折算，老存档才不会悄悄回退到默认值。
-- **不进配置的东西**：密码、私钥口令、OTP、`sessionId` 和终端输出永远不写进配置目录；配置里的 `sessionRestore` 只存连接引用和界面位置。
+- **读写都走 settingsStore**：读 getter（已经归一化过），写 `setOption(key, value)`。别在组件里再判断一遍取值合不合法，也别直接改 `settings`。
+- **保存失败不回滚**：写盘失败只在界面报错，内存里已是新值，下次启动回到旧值。这是刻意的。
+- **调小回滚行数只对新终端生效**：xterm 会当场裁掉旧输出，找不回来。
+- **不进配置的东西**：密码、私钥口令、OTP、`sessionId` 和终端输出永远不写进配置目录。
 
 ## 技术栈
 
