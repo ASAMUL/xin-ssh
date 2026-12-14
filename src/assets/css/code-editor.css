@@ -69,7 +69,6 @@
 
 .code-editor-host :deep(.cm-gutters) {
   min-width: 52px;
-  padding: 8px 0;
   color: var(--xin-editor-text-muted);
   border-right: 1px solid var(--xin-editor-edge);
   background: var(--xin-editor-bg-gutter);
