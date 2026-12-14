@@ -3,7 +3,8 @@
 // 效果同 fish / zsh-autosuggestions，但全在客户端做，不需要服务器装任何东西。
 //
 // 灰字只是 xterm 装饰挂上来的一段 DOM，终端缓冲区里并没有这些字符；
-// 采纳时把剩下那截当作用户键入发给服务器，由 shell 自己回显，和亲手敲完全一样。
+// 采纳时把剩下那截当作用户键入发给服务器（大小写对不上时先退格改掉），由 shell 自己回显，和亲手敲完全一样。
+import { completionKeys } from "./commandMatch";
 import { mixHex } from "./hexColor";
 import { parseShellPrompt, readTerminalRow } from "./shellPrompt";
 
@@ -64,13 +65,13 @@ export function createCommandSuggest(terminal, { suggest }) {
 
     const input = row.text.slice(inputStart, cursorIndex);
     if (input.trim().length < minChars) return null;
-    const suffix = suggest(input)?.slice(input.length);
-    if (!suffix) return null;
+    const command = suggest(input);
+    if (!command) return null;
 
     const startX = row.columns[inputStart];
     // 右边留一格，放不下的部分直接截掉
-    const chars = fitToCells([...suffix], terminal.cols - 1 - buffer.cursorX);
-    return chars.length ? { startX, offset: buffer.cursorX - startX, suffix, chars } : null;
+    const chars = fitToCells([...command.slice(input.length)], terminal.cols - 1 - buffer.cursorX);
+    return chars.length ? { startX, offset: buffer.cursorX - startX, keys: completionKeys(input, command), chars } : null;
   }
 
   function createLayer({ startX }) {
@@ -94,7 +95,7 @@ export function createCommandSuggest(terminal, { suggest }) {
     // 每个字各占自己的格子：DOM 文字的字宽和 xterm 取整后的格宽差一点点，长命令会越排越歪
     layer.style.gridTemplateColumns = `repeat(${width}, 1fr)`;
 
-    ghost = { marker, decoration, layer, startX, offset: 0, chars: [], suffix: null, stale: false };
+    ghost = { marker, decoration, layer, startX, offset: 0, chars: [], keys: null, stale: false };
     decoration.onRender((element) => {
       if (element.firstChild !== layer) element.replaceChildren(layer);
     });
@@ -104,7 +105,7 @@ export function createCommandSuggest(terminal, { suggest }) {
   function setContent(next) {
     ghost.offset = next?.offset ?? 0;
     ghost.chars = next?.chars ?? [];
-    ghost.suffix = next?.suffix ?? null;
+    ghost.keys = next?.keys ?? null;
     ghost.stale = false;
     paint();
   }
@@ -128,12 +129,12 @@ export function createCommandSuggest(terminal, { suggest }) {
     ghost = null;
   }
 
-  // 光标在输入末尾、灰字正显示着才接管；返回要补发给服务器的那截，否则 null 让按键照常走
+  // 光标在输入末尾、灰字正显示着才接管；返回要补发给服务器的按键，否则 null 让按键照常走
   function accept() {
-    if (!ghost?.suffix || ghost.stale) return null;
-    const { suffix } = ghost;
+    if (!ghost?.keys || ghost.stale) return null;
+    const { keys } = ghost;
     setContent(null);
-    return suffix;
+    return keys;
   }
 
   function handleInput(data) {
@@ -160,7 +161,7 @@ export function createCommandSuggest(terminal, { suggest }) {
   }
 
   function setMinChars(value) {
-    minChars = Math.max(1, Number(value) || 1);
+    minChars = value;
     if (enabled) scheduleUpdate();
   }
 

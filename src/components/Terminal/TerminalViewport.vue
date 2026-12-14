@@ -422,10 +422,10 @@ function acceptSuggestion(event) {
   const accepts = event.key === "ArrowRight" || event.key === "End"
     || (event.key === "Tab" && settingsStore.suggestAcceptTab);
   if (!plain || !accepts) return false;
-  const completion = commandSuggest.accept();
-  if (!completion) return false;
+  const keys = commandSuggest.accept();
+  if (!keys) return false;
   event.preventDefault();
-  terminal.input(completion);
+  terminal.input(keys);
   return true;
 }
 
