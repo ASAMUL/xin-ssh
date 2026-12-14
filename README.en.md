@@ -190,6 +190,8 @@ Found a bug? Congratulations, it's our bug now. Both of ours.
 
 A lot of Xin SSH was pair-programmed with [Claude](https://claude.com/claude-code). Claude wrote this README, too.
 
+[@mr-luya](https://github.com/mr-luya) proposed and contributed most of the new settings in 0.1.7 ([#2](https://github.com/ASAMUL/xin-ssh/issues/2), [#3](https://github.com/ASAMUL/xin-ssh/pull/3)).
+
 [Linux.do](https://linux.do) A genuine, welcoming, cohesive, and professional Chinese-language community—a refreshing presence in the world of online forums.
 
 

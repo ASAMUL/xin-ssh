@@ -190,6 +190,8 @@ pnpm test          # 跑前端单元测试
 
 Xin SSH 的很多代码，是和 [Claude](https://claude.com/claude-code) 结对写出来的。这份 README 也是它写的。
 
+[@mr-luya](https://github.com/mr-luya) 提议并贡献了 0.1.7 里的大部分设置项（[#2](https://github.com/ASAMUL/xin-ssh/issues/2)、[#3](https://github.com/ASAMUL/xin-ssh/pull/3)）。
+
 [Linux.do](https://linux.do) 真诚、友善、团结、专业的中文社区，互联网论坛的一股清流。
 
 动态图标来自 [lucide-motion-vue](https://github.com/respeak-io/lucide-motion-vue)。图形是 [Lucide](https://lucide.dev)（ISC），动效改编自 [lucide-animated](https://lucide-animated.com)（MIT）和 [animate-ui](https://github.com/imskyleen/animate-ui)（MIT + Commons Clause）。
