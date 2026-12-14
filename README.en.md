@@ -144,6 +144,44 @@ pnpm tauri build   # build the installer
 pnpm test          # run the frontend unit tests
 ```
 
+## When you change the code
+
+This section is for contributors: what has to be changed together, and the easy-to-miss traps.
+
+### Changing the version number
+
+The version is `0.1.6`. **All three must match**:
+
+| File | Field | Purpose |
+| --- | --- | --- |
+| `package.json` | `version` | frontend package version |
+| `src-tauri/tauri.conf.json` | `version` | installer display version and filename |
+| `src-tauri/Cargo.toml` | `[package].version` | Rust crate version |
+
+Leave these alone: `src-tauri/tauri.demo.conf.json` has no `version` field and inherits the main config; `packages/vuerre/package.json` is an internal component library with its own version; the `0.1.6` in `pnpm-lock.yaml` belongs to the `citty` dependency. After editing, run `pnpm tauri build` again.
+
+### Adding a setting (the full chain, using a terminal option as an example)
+
+One setting shows up in the following places. Using "cursor shape" as an example, missing any one of them can mean the value can't be read, can't be saved, or changes don't take effect:
+
+1. **`src-tauri/src/models.rs`**, in `WorkspaceSettings`: add the field with `#[serde(default = "...")]` and fill it in `impl Default`. This step is the critical one — the backend's `save_settings` whitelist is built from this serialized struct, so a field declared nowhere else will be rejected with `Unknown setting` when the frontend saves it. Old files missing the field fall back to `serde(default)`, so you normally don't need to touch `schemaVersion`; only **renaming or removing** an old field needs a conversion in `migrate_legacy_fields()`.
+2. **`src/config/preferenceOptions.js`**: the allowed values, default value and normalizer (such as `oneOf` / `clampInteger`) all go here. A slider's range (min / max / step / fallback) is also defined in this one place, shared by the settings page and the read-time fallback.
+3. **`src/stores/settingsStore.js`**: for a normal option, add just one entry to the `OPTION_DEFINITIONS` table — getters are generated from it and every write goes through `setOption(key, value)`. Only options that interact with the theme, appearance or layout get their own getter; register their normalizer in `EXTRA_OPTION_NORMALIZERS` too so `setOption` can still write them.
+4. **`src/components/Settings/TerminalSettings.vue`** (or the matching category component): declare it with `useSettingOptions({ key: debounceMs })` and `v-model` the same-named property. Sliders pass `DEFAULT_OPTION_WRITE_DEBOUNCE_MS` to debounce the disk write; toggles and selects pass `0`. `src/composables/useSettingOption.js` just wraps the store in a `v-model` and normally needs no change.
+5. **`src/components/Terminal/TerminalViewport.vue`**: wire the option into the xterm instance. Two categories — wiring the wrong one means "changed but nothing happens":
+   - **Appearance options** (theme, font, font size, line height, letter spacing…): add the value to the `next` comparison array in `updateAppearance()` and write it back to `terminal.options`. There's an `appliedAppearance` cache here that only re-applies when a value in the array changed — resetting the theme clears the glyph atlas and repaints the whole screen, so it must not happen on every pass. A new value missing from this array won't take effect when you switch back to the terminal.
+   - **Behaviour options** (cursor, bell, scrollback, right-click, scrolling…): add the value to `behaviourOptions`, where a `watch` does `Object.assign(terminal.options, next)` directly, without rebuilding the terminal. Anything that changes cell size (line height, letter spacing, padding) must trigger `scheduleLayout()` to re-measure.
+6. **`src/i18n/messages.js`**: add both `zh-CN` and `en-US` copy, keeping the keys identical.
+
+### Easy-to-miss traps
+
+- **Always read through the normalizer**: every frontend read goes through a settingsStore getter / `OPTION_DEFINITIONS`, so the value is always valid. Don't add another "do we recognise this value?" check in a component.
+- **One source of truth for values and ranges**: don't define a second set of options or bounds in the settings page — change `preferenceOptions.js` once.
+- **One write path**: settings pages use `setOption` throughout. It normalizes → previews immediately → debounces → writes serially. Writing to `settings` directly skips all of that.
+- **Failed saves don't roll back**: `applySettingsPatch` / `setOption` update optimistically; a failed write only shows an error, the in-memory value stays new, and the next launch falls back to the old value. That's intentional, not a bug.
+- **Renaming a value needs a migration**: when a value's string changes (right-click behaviour from `paste` to `copyPaste`, say), add a conversion in a `LEGACY_*` map in `preferenceOptions.js` so old files don't silently fall back to the default.
+- **What never enters the config**: passwords, key passphrases, OTPs, `sessionId` and terminal output are never written to the config directory; `sessionRestore` only stores connection references and UI positions.
+
 ## Tech stack
 
 | Part | What it uses |
