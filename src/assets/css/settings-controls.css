@@ -50,19 +50,21 @@
   box-shadow: var(--lg-droplet-rose-shadow);
 }
 
+/* Nuxt UI 的下拉列表宽度等于触发按钮的宽度，选项放不下会被截断，所以按钮得留够「IBM Plex Mono」这种长度 */
 .settings-select {
-  min-width: 132px;
-}
-
-.settings-select--wide {
   min-width: 168px;
+  max-width: 100%;
 }
 
-/* 设置页里的带数值滑块行：左标签、右等宽数字与按需出现的复位按钮，下方 USlider */
+/* 带数值的滑块行（SettingSlider.vue）：左标签、右等宽数字与按需出现的复位按钮，下方 USlider */
 .settings-slider-field {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.settings-slider-field.is-disabled .settings-slider-label {
+  color: var(--xin-text-muted);
 }
 
 .settings-slider-head {
@@ -82,6 +84,18 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* 目录路径写在卡片下面，长路径折行而不是被截断，也要能选中复制 */
+.workspace-path {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* 只是说明性质的取值（不可改），和可点的控件区分开 */
+.settings-readonly-value {
+  color: var(--xin-text-muted);
+  font-size: 12.5px;
 }
 
 .settings-slider-value {

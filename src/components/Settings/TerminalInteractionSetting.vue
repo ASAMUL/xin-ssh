@@ -1,91 +1,111 @@
 <script setup>
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { useSettingsStore } from "../../stores/settingsStore";
+import SettingSlider from "./SettingSlider.vue";
+import { useSettingOptions } from "../../composables/useSettingOptions";
+import {
+  RIGHT_CLICK_BEHAVIORS,
+  TERMINAL_SCROLL_SPEEDS,
+  TERMINAL_SMOOTH_SCROLL_RANGE,
+} from "../../config/preferenceOptions";
+import { SLIDER_WRITE_DEBOUNCE_MS } from "../../stores/settingsStore";
 import { isMac } from "../../utils/platform";
 import { playTerminalBellSound } from "../../utils/terminalBell";
 
-// 设置 → 终端 → 交互与提醒。覆盖 SSH 用户最高频的鼠标与提醒习惯：
-// 选中即复制、右键菜单 vs 直接粘贴、响铃反馈，以及 Option-as-Meta（只有 Mac 有 Option 键，别的系统不显示）。
+// 设置 → 终端 → 交互与提醒：选中、右键、滚轮的习惯和响铃反馈。
+// Option 作 Meta 只有 Mac 用得上，别的系统不显示
 const { t } = useI18n();
-const settingsStore = useSettingsStore();
-
-const copyOnSelect = computed({
-  get: () => settingsStore.terminalCopyOnSelect,
-  set: (value) => settingsStore.setTerminalCopyOnSelect(value),
-});
-
-const rightClickAction = computed({
-  get: () => settingsStore.terminalRightClickAction,
-  set: (value) => settingsStore.setTerminalRightClickAction(value),
-});
-
-const bellStyle = computed({
-  get: () => settingsStore.terminalBellStyle,
-  set: (value) => {
-    settingsStore.setTerminalBellStyle(value);
-    // 切到提示音时试播一声，用户能当场听出音量与音色是否合心意
-    if (value === "sound") playTerminalBellSound();
-  },
-});
-
-const macOptionIsMeta = computed({
-  get: () => settingsStore.terminalMacOptionIsMeta,
-  set: (value) => settingsStore.setTerminalMacOptionIsMeta(value),
-});
-
-const rightClickItems = computed(() => [
-  { value: "menu", label: t("settings.rightClickMenu"), icon: "i-lucide-menu" },
-  { value: "paste", label: t("settings.rightClickPaste"), icon: "i-lucide-clipboard-paste" },
+const { copyOnSelect, rightClickBehavior, terminalBell, terminalScrollSpeed, terminalMacOptionIsMeta } = useSettingOptions([
+  "copyOnSelect",
+  "rightClickBehavior",
+  "terminalBell",
+  "terminalScrollSpeed",
+  "terminalMacOptionIsMeta",
 ]);
+const { terminalSmoothScroll } = useSettingOptions(["terminalSmoothScroll"], SLIDER_WRITE_DEBOUNCE_MS);
+
+const rightClickItems = computed(() => RIGHT_CLICK_BEHAVIORS.map((value) => ({
+  label: t(`settings.rightClickOptions.${value}`),
+  value,
+})));
 
 const bellItems = computed(() => [
-  { value: "none", label: t("settings.bellOff"), icon: "i-lucide-bell-off" },
-  { value: "visual", label: t("settings.bellVisual"), icon: "i-lucide-sparkles" },
-  { value: "sound", label: t("settings.bellSound"), icon: "i-lucide-volume-2" },
+  { value: "off", label: t("settings.bellOptions.off"), icon: "i-lucide-bell-off" },
+  { value: "visual", label: t("settings.bellOptions.visual"), icon: "i-lucide-sparkles" },
+  { value: "sound", label: t("settings.bellOptions.sound"), icon: "i-lucide-volume-2" },
 ]);
+
+const scrollSpeedItems = computed(() => TERMINAL_SCROLL_SPEEDS.map((value) => ({
+  label: t(`settings.scrollSpeedOptions.${value}`),
+  value,
+})));
+
+const smoothScrollLabel = computed(() => (terminalSmoothScroll.value === 0
+  ? t("settings.smoothScrollOff")
+  : t("settings.smoothScrollValue", { ms: terminalSmoothScroll.value })));
+
+// 切到提示音时试播一声，当场就能听出音量合不合适
+function previewBell(value) {
+  if (value === "sound") playTerminalBellSound();
+}
 </script>
 
 <template>
   <section class="form-section">
-    <h4 class="form-section-title">{{ t("settings.terminalInteraction") }}</h4>
+    <h4 class="form-section-title">{{ t("settings.interaction") }}</h4>
     <div class="form-list">
       <label class="form-row form-row-split">
         <span class="form-row-label">{{ t("settings.copyOnSelect") }}</span>
         <USwitch v-model="copyOnSelect" />
       </label>
-
       <div class="form-row form-row-split">
-        <span class="form-row-label">{{ t("settings.rightClickAction") }}</span>
+        <span class="form-row-label">{{ t("settings.rightClick") }}</span>
         <UTabs
-          v-model="rightClickAction"
-          v-liquid-stretch="rightClickAction"
-          class="settings-segment settings-segment--sm"
+          v-model="rightClickBehavior"
+          v-liquid-stretch="rightClickBehavior"
+          class="settings-segment"
           variant="pill"
           size="sm"
           :items="rightClickItems"
           :content="false"
         />
       </div>
-
       <div class="form-row form-row-split">
-        <span class="form-row-label">{{ t("settings.bellStyle") }}</span>
+        <span class="form-row-label">{{ t("settings.bell") }}</span>
         <UTabs
-          v-model="bellStyle"
-          v-liquid-stretch="bellStyle"
+          v-model="terminalBell"
+          v-liquid-stretch="terminalBell"
           class="settings-segment"
           variant="pill"
           size="sm"
           :items="bellItems"
           :content="false"
+          @update:model-value="previewBell"
         />
       </div>
-
+      <div class="form-row form-row-split">
+        <span class="form-row-label">{{ t("settings.scrollSpeed") }}</span>
+        <UTabs
+          v-model="terminalScrollSpeed"
+          v-liquid-stretch="terminalScrollSpeed"
+          class="settings-segment"
+          variant="pill"
+          size="sm"
+          :items="scrollSpeedItems"
+          :content="false"
+        />
+      </div>
+      <SettingSlider
+        v-model="terminalSmoothScroll"
+        :label="t('settings.smoothScroll')"
+        :range="TERMINAL_SMOOTH_SCROLL_RANGE"
+        :display="smoothScrollLabel"
+      />
       <label v-if="isMac" class="form-row form-row-split">
         <span class="form-row-label">{{ t("settings.macOptionIsMeta") }}</span>
-        <USwitch v-model="macOptionIsMeta" />
+        <USwitch v-model="terminalMacOptionIsMeta" />
       </label>
     </div>
-    <p class="form-section-footer">{{ t("settings.terminalInteractionHint") }}</p>
+    <p class="form-section-footer">{{ t("settings.interactionHint") }}</p>
   </section>
 </template>

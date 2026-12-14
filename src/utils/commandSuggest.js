@@ -12,6 +12,8 @@ const WIDE_CHAR = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
 
 export function createCommandSuggest(terminal, { suggest }) {
   let enabled = true;
+  // 输入满几个字符才给提示：设置里的「起始字符数」，1 表示打完第一个字就提示
+  let minChars = 1;
   let color = null;
   // 当前提示符这一行的灰字层。xterm 每注册 / 撤掉一个装饰都会整屏重绘，
   // 所以一行只建一次：从输入起点铺到行尾，打字时只改里面的 DOM，不反复注册
@@ -61,7 +63,7 @@ export function createCommandSuggest(terminal, { suggest }) {
     if (cursorIndex <= inputStart || row.text.slice(cursorIndex).trim()) return null;
 
     const input = row.text.slice(inputStart, cursorIndex);
-    if (!input.trim()) return null;
+    if (input.trim().length < minChars) return null;
     const suffix = suggest(input)?.slice(input.length);
     if (!suffix) return null;
 
@@ -157,13 +159,18 @@ export function createCommandSuggest(terminal, { suggest }) {
     else scheduleUpdate();
   }
 
+  function setMinChars(value) {
+    minChars = Math.max(1, Number(value) || 1);
+    if (enabled) scheduleUpdate();
+  }
+
   function dispose() {
     cancelAnimationFrame(frame);
     listeners.forEach((listener) => listener.dispose());
     hide();
   }
 
-  return { accept, handleInput, setTheme, setEnabled, dispose };
+  return { accept, handleInput, setTheme, setEnabled, setMinChars, dispose };
 }
 
 function cellWidth(char) {

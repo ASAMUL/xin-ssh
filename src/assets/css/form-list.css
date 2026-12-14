@@ -67,6 +67,16 @@
   grid-template-columns: subgrid;
   align-items: center;
   padding: 0 8px 0 var(--form-row-inset);
+  /* 设置里的每一行是「操作区」，不是一段文章：整行用箭头指针。
+     浏览器对可选中的文字默认给的是 I 形输入光标，标签文字悬上去那一下
+     看起来就像那里能打字（用户反馈「选选项时光标变成输入光标」）。
+     真正的输入框在下面单独恢复文字光标，不受这条影响 */
+  cursor: default;
+}
+
+/* 文本输入仍然要 I 形光标：cursor 会继承，行上的 default 会一路传到 input 上 */
+.form-row :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea) {
+  cursor: text;
 }
 
 /* 分隔线从标签起头、不顶到卡片左边：iOS 的内缩分隔线，组内几行读起来还是一体的 */
@@ -90,9 +100,27 @@
   transition: color 140ms ease;
 }
 
-/* 输入框没有自己的框了，正在填哪一行就让那一行的标签亮起来 */
-.form-row:focus-within > .form-row-label {
+/* 输入框没有自己的框了，正在填哪一行就让那一行的标签亮起来。
+   只认真正的输入控件（文本框、多行文本）：开关、滑块、下拉都是「点一下就好」的，
+   聚焦时把标签染成樱色看起来像这一行还没填完——拨一下开关左边的字就变粉，很干扰。
+   :focus-within 原来连按钮、开关的聚焦也算进来，所以换成看里面有没有正在输入的输入框 */
+.form-row:has(:is(input, textarea):focus) > .form-row-label {
   color: var(--xin-accent-strong);
+}
+
+/* 点一下就好、不需要打字的控件：开关、滑块、下拉。按住拖动时不要选中文字，
+   指针也固定成箭头——否则在这类控件上起手拖动，光标会变成打字的 I 形，
+   看起来像是可以往里输入文字。:not(input) 是为了将来换成可输入的下拉（combobox 也是 input）时
+   不会把文本框的选字和 I 形光标一起关掉 */
+.form-row :is([role="switch"], [role="slider"], [role="combobox"]:not(input)) {
+  cursor: default;
+  user-select: none;
+}
+
+/* 下拉展开后的选项列表挂在 body 上（portal），单独兜一层同样的规则 */
+[role="option"] {
+  cursor: default;
+  user-select: none;
 }
 
 /* 只有「标签 + 输入」两格时，输入一直铺到行尾 */

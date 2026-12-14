@@ -7,6 +7,8 @@ import {
   resolveTerminalFontStack,
   resolveThemeVariant,
 } from "../../config/terminalThemes";
+import { CURSOR_INACTIVE_STYLES, CURSOR_STYLES } from "../../config/preferenceOptions";
+import { useSettingOptions } from "../../composables/useSettingOptions";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { resolvedAppearance } from "../../utils/appearanceMode";
 
@@ -15,21 +17,21 @@ import { resolvedAppearance } from "../../utils/appearanceMode";
 const { t } = useI18n();
 const settingsStore = useSettingsStore();
 
-const cursorStyle = computed({
-  get: () => settingsStore.terminalCursorStyle,
-  set: (value) => settingsStore.setTerminalCursorStyle(value),
-});
-
-const cursorBlink = computed({
-  get: () => settingsStore.terminalCursorBlink,
-  set: (value) => settingsStore.setTerminalCursorBlink(value),
-});
-
-const cursorStyleItems = computed(() => [
-  { value: "block", label: t("settings.cursorStyleBlock") },
-  { value: "bar", label: t("settings.cursorStyleBar") },
-  { value: "underline", label: t("settings.cursorStyleUnderline") },
+const { cursorStyle, cursorBlink, cursorInactiveStyle } = useSettingOptions([
+  "cursorStyle",
+  "cursorBlink",
+  "cursorInactiveStyle",
 ]);
+
+const cursorStyleItems = computed(() => CURSOR_STYLES.map((value) => ({
+  value,
+  label: t(`settings.cursorStyleOptions.${value}`),
+})));
+
+const cursorInactiveItems = computed(() => CURSOR_INACTIVE_STYLES.map((value) => ({
+  value,
+  label: t(`settings.cursorInactiveOptions.${value}`),
+})));
 
 // xterm 的行高倍率乘的是字体自身的字高，CSS 的 line-height 乘的是字号，直接套用会比真终端挤一截。
 // 所以量一个字的自然高度再乘；字体加载完、换字体或字号时它会自己重新量
@@ -65,7 +67,7 @@ const previewStyle = computed(() => {
 
 <template>
   <section class="form-section">
-    <h4 class="form-section-title">{{ t("settings.terminalCursor") }}</h4>
+    <h4 class="form-section-title">{{ t("settings.cursor") }}</h4>
     <div class="form-list">
       <div class="form-row form-row-block">
         <div class="terminal-cursor-preview" :style="previewStyle" aria-hidden="true">
@@ -111,8 +113,19 @@ const previewStyle = computed(() => {
         <span class="form-row-label">{{ t("settings.cursorBlink") }}</span>
         <USwitch v-model="cursorBlink" />
       </label>
+
+      <div class="form-row form-row-split">
+        <span class="form-row-label">{{ t("settings.cursorInactive") }}</span>
+        <USelect
+          v-model="cursorInactiveStyle"
+          class="settings-select"
+          variant="soft"
+          size="sm"
+          :items="cursorInactiveItems"
+        />
+      </div>
     </div>
-    <p class="form-section-footer">{{ t("settings.terminalCursorHint") }}</p>
+    <p class="form-section-footer">{{ t("settings.cursorHint") }}</p>
   </section>
 </template>
 

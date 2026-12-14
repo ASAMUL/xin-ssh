@@ -1,6 +1,6 @@
 /* 设置窗口（SettingsPanel.vue 专用，scoped 引入）。
    左导航 + 右内容的骨架在全局的 nav-window.css（系统信息弹窗也用同一套），右边每一页用 form-list.css
-   的分组卡片，页内分段控件与滑块在全局 settings-controls.css；这里只保留窗口外壳尺寸和路径文本行为。
+   的分组卡片，页内控件在全局 settings-controls.css；这里只保留窗口外壳尺寸。
    隧道面板还在用 modal-forms.css 里的 .settings-panel 外壳，所以这里另起 .settings-window。 */
 
 .settings-window {
@@ -12,10 +12,4 @@
   min-width: 0;
   display: flex;
   overflow: hidden;
-}
-
-/* 目录路径写在卡片下面，长路径折行而不是被截断，也要能选中复制 */
-.workspace-path {
-  overflow-wrap: anywhere;
-  user-select: text;
 }

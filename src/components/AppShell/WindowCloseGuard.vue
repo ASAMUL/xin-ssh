@@ -34,14 +34,11 @@ const operationCount = computed(() => fileOperationStore.activeCount);
 const tunnelCount = computed(() => Object.values(tunnelStore.runtime).filter(
   (tunnel) => ["running", "starting", "stopping"].includes(tunnel.status),
 ).length);
-const hasProtectedEditor = computed(() => hasUnsavedFile.value || editorStore.isSaving);
-const hasActiveWork = computed(() =>
-  Boolean(sessionCount.value || transferCount.value || tunnelCount.value || operationCount.value),
-);
-// 关闭「退出前确认」只跳过会话 / 传输 / 文件操作 / 隧道的提醒；编辑器里未保存或正在保存的文件始终受保护，避免静默丢改动
-const needsConfirmation = computed(() =>
-  hasProtectedEditor.value || (settingsStore.confirmOnClose && hasActiveWork.value),
-);
+// 「关闭窗口前确认」只管「还有会话连着」：未保存的文件、正在跑的传输 / 文件操作 / 隧道中断了会丢东西，
+// 不管开关怎么设都要问一次
+const needsConfirmation = computed(() => hasUnsavedFile.value || editorStore.isSaving
+  || transferCount.value || tunnelCount.value || operationCount.value
+  || (settingsStore.confirmCloseWindow && sessionCount.value));
 
 onMounted(async () => {
   if (!appWindow) return;

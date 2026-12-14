@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onMounted, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useToast } from "@nuxt/ui/composables";
 import { en, zh_cn } from "@nuxt/ui/locale";
-import TransferPanel from "./components/TransferPanel.vue";
+// 传输面板只在点开时才有内容，和设置、连接表单一样拆成异步组件，首包少解析一块
+const TransferPanel = defineAsyncComponent(() => import("./components/TransferPanel.vue"));
 import AppWallpaper from "./components/AppShell/AppWallpaper.vue";
 import WindowChrome from "./components/AppShell/WindowChrome.vue";
 import WindowCloseGuard from "./components/AppShell/WindowCloseGuard.vue";
+import EditableContextMenu from "./components/AppShell/EditableContextMenu.vue";
 import AuthenticationDialog from "./components/ConnectionManager/AuthenticationDialog.vue";
 import WorkspaceShell from "./components/AppShell/WorkspaceShell.vue";
 import { revealTaskInFolder } from "./services/localOpener";
@@ -206,5 +208,8 @@ onMounted(() => {
     </main>
     <AuthenticationDialog />
     <WindowCloseGuard />
+    <!-- 输入框（首页搜索、连接表单……）的右键菜单：和终端、文件列表用同一套玻璃菜单，
+         挂在应用根部一份，任何输入框都吃得到 -->
+    <EditableContextMenu />
   </UApp>
 </template>

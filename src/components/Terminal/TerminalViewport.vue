@@ -12,7 +12,7 @@ import "@xterm/xterm/css/xterm.css";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import TerminalSearchPanel from "./TerminalSearchPanel.vue";
 import { buildSearchDecorations, buildXtermTheme, resolveTerminalTextOptions } from "../../config/terminalThemes";
-import { buildTerminalBehaviorOptions } from "../../config/terminalSettings";
+import { buildTerminalBehaviorOptions, resolveMinimumContrast } from "../../config/preferenceOptions";
 import { playTerminalBellSound } from "../../utils/terminalBell";
 import { loadCommandHistory, recordCommand, suggestCommand } from "../../services/commandHistory";
 import { resolveRemoteHome } from "../../services/workspaceApi";
@@ -87,9 +87,13 @@ const searchPanel = ref(null);
 const isSearchOpen = ref(false);
 const searchDecorations = computed(() => buildSearchDecorations(props.theme));
 // 片段也是联想的候选：新服务器上什么都没敲过时先由它们顶上；多行脚本没法补进一行里，排除
-const snippetCommands = computed(() => snippetStore.activeSnippets
-  .map((snippet) => snippet.command)
-  .filter((command) => command && !command.includes("\n")));
+const snippetCommands = computed(() => (settingsStore.suggestFromSnippets
+  ? snippetStore.activeSnippets
+    .map((snippet) => snippet.command)
+    .filter((command) => command && !command.includes("\n"))
+  : []));
+// 光标、滚动、右键选词这些选项不影响格子尺寸，改了可以直接设到 xterm 上
+const behaviorOptions = computed(() => buildTerminalBehaviorOptions(settingsStore));
 let terminal = null;
 let fitAddon = null;
 let webglAddon = null;
@@ -117,20 +121,18 @@ onMounted(() => {
     allowTransparency: true,
     fontFamily: props.fontFamily,
     fontSize: props.fontSize,
-    ...resolveTerminalTextOptions(props.theme),
-    ...buildTerminalBehaviorOptions(settingsStore),
+    lineHeight: settingsStore.terminalLineHeight,
+    letterSpacing: settingsStore.terminalLetterSpacing,
+    scrollback: settingsStore.terminalScrollback,
+    ...textOptions(),
+    ...behaviorOptions.value,
     cols: session.value?.terminalColumns ?? 120,
     rows: session.value?.terminalRows ?? 32,
     disableStdin: !canSendData.value,
     theme: buildXtermTheme(props.theme, props.material),
   });
-  appliedTheme = [props.theme, props.material];
-  appliedTypography = [
-    props.fontFamily,
-    props.fontSize,
-    settingsStore.terminalLineHeight,
-    settingsStore.terminalLetterSpacing,
-  ];
+  appliedTheme = themeInputs();
+  appliedTypography = typographyInputs();
   fitAddon = new FitAddon();
   searchAddon.value = new SearchAddon();
   terminal.loadAddon(fitAddon);
@@ -160,9 +162,14 @@ onMounted(() => {
   });
   commandMarks.setTheme(props.theme);
   commandSuggest = createCommandSuggest(terminal, {
-    suggest: (input) => suggestCommand(session.value?.profileId ?? null, input, snippetCommands.value),
+    suggest: (input) => suggestCommand(session.value?.profileId ?? null, input, {
+      snippets: snippetCommands.value,
+      includeGlobal: settingsStore.suggestFromGlobal,
+      ignoreCase: settingsStore.suggestIgnoreCase,
+    }),
   });
   commandSuggest.setTheme(props.theme);
+  commandSuggest.setMinChars(settingsStore.suggestMinChars);
   commandSuggest.setEnabled(settingsStore.commandSuggestions);
   loadCommandHistory();
   if (settingsStore.commandSuggestions) ensureSnippetsLoaded();
@@ -171,7 +178,7 @@ onMounted(() => {
   terminalMount.value.addEventListener("paste", guardPaste, true);
   // 复制后不清空选区：用户要看得到自己刚才选中了哪一段
   copyOnSelect = createCopyOnSelect(terminal, terminalMount.value, {
-    isEnabled: () => settingsStore.terminalCopyOnSelect,
+    isEnabled: () => settingsStore.copyOnSelect,
     writeText: (text) => navigator.clipboard.writeText(text),
   });
   listeners.push(
@@ -235,35 +242,20 @@ watch(() => props.active, (active) => {
     sizeHint.value = null;
   }
 }, { flush: "post" });
-watch(
-  () => [
-    props.theme,
-    props.material,
-    props.fontFamily,
-    props.fontSize,
-    settingsStore.terminalLineHeight,
-    settingsStore.terminalLetterSpacing,
-  ],
-  updateAppearance,
-);
-// 光标、回滚行数与 Meta 键选项不依赖画布尺寸，后台已挂载的终端也可以就地同步，切回去无需等待。
+watch(() => settingsStore.suggestMinChars, (minChars) => commandSuggest?.setMinChars(minChars));
+watch(() => [...themeInputs(), ...typographyInputs()], updateAppearance);
+// 后台已挂载的终端也就地同步，切回去无需等待
+watch(behaviorOptions, (options) => {
+  if (terminal && !disposed) Object.assign(terminal.options, options);
+});
 // 回滚行数只在已打开的终端上调大：调小会当场裁掉旧输出、找不回来，xterm 的滚动条还会停在裁之前的位置滚不动；
 // 小的那档留给之后新建的终端
-watch(
-  () => [
-    settingsStore.terminalCursorStyle,
-    settingsStore.terminalCursorBlink,
-    settingsStore.terminalScrollback,
-    settingsStore.terminalMacOptionIsMeta,
-  ],
-  ([cursorStyle, cursorBlink, scrollback, macOptionIsMeta]) => {
-    if (!terminal || disposed) return;
-    terminal.options.cursorStyle = cursorStyle;
-    terminal.options.cursorBlink = cursorBlink;
-    terminal.options.scrollback = Math.max(terminal.options.scrollback, scrollback);
-    terminal.options.macOptionIsMeta = macOptionIsMeta;
-  },
-);
+watch(() => settingsStore.terminalScrollback, (scrollback) => {
+  if (terminal && !disposed) terminal.options.scrollback = Math.max(terminal.options.scrollback, scrollback);
+});
+watch(() => settingsStore.terminalRenderer, updateRenderer);
+// 内边距改的是格子区域四周的留白，能放下几行几列跟着变；等新样式落到 DOM 上再量
+watch(() => settingsStore.terminalPadding, scheduleLayout, { flush: "post" });
 
 // 隐藏节点的尺寸为零，不能拿来覆盖 PTY 大小；字体完成加载后再量一次可见区域。
 function scheduleLayout() {
@@ -277,17 +269,28 @@ function scheduleLayout() {
   });
 }
 
+function textOptions() {
+  const options = resolveTerminalTextOptions(props.theme);
+  return {
+    ...options,
+    minimumContrastRatio: resolveMinimumContrast(options.minimumContrastRatio, settingsStore.terminalMinimumContrast),
+  };
+}
+
+function themeInputs() {
+  return [props.theme, props.material, settingsStore.terminalMinimumContrast];
+}
+
+function typographyInputs() {
+  return [props.fontFamily, props.fontSize, settingsStore.terminalLineHeight, settingsStore.terminalLetterSpacing];
+}
+
 // 切换终端时每次都会走到这里。重设主题不便宜：xterm 会清空字形图集整屏重画，
 // 命令标记也会把整个回滚区的提示符装饰撤掉重建——所以把主题和排版拆开比对，真变了才设。
 function updateAppearance() {
   if (!terminal || !props.active || disposed) return;
-  const nextTheme = [props.theme, props.material];
-  const nextTypography = [
-    props.fontFamily,
-    props.fontSize,
-    settingsStore.terminalLineHeight,
-    settingsStore.terminalLetterSpacing,
-  ];
+  const nextTheme = themeInputs();
+  const nextTypography = typographyInputs();
   const themeChanged = !appliedTheme || nextTheme.some((value, index) => value !== appliedTheme[index]);
   const typographyChanged = !appliedTypography
     || nextTypography.some((value, index) => value !== appliedTypography[index]);
@@ -298,7 +301,7 @@ function updateAppearance() {
   if (themeChanged) {
     appliedTheme = nextTheme;
     terminal.options.theme = buildXtermTheme(props.theme, props.material);
-    Object.assign(terminal.options, resolveTerminalTextOptions(props.theme));
+    Object.assign(terminal.options, textOptions());
   }
   if (typographyChanged) {
     appliedTypography = nextTypography;
@@ -319,6 +322,11 @@ function updateAppearance() {
 // WebGL 上下文由 webglPool 统一分配：最近看过的几个终端留着，切回来不用重建
 function updateRenderer() {
   if (!props.active) return;
+  // 虚拟机、远程桌面里 WebGL 可能花屏或留残影，用户可以指定只用 DOM
+  if (settingsStore.terminalRenderer === "dom") {
+    releaseWebgl();
+    return;
+  }
   if (webglAddon) {
     touchWebgl(webglHolder);
     return;
@@ -382,7 +390,7 @@ function handleTerminalKey(event) {
   }
   // 已经自动复制过的选区不再占用 Ctrl+C，否则 tail -f 时选过字，第一下 Ctrl+C 停不掉程序；
   // 全选、查找选中的没有自动复制过，照旧先复制。按着 Shift 的不是中断，一律当复制
-  if (key === "c" && terminal.hasSelection() && (event.shiftKey || !copyOnSelect.hasCopiedSelection())) {
+  if (key === "c" && terminal.hasSelection() && (event.shiftKey || hasUncopiedSelection())) {
     event.preventDefault();
     copySelection();
     return false;
@@ -408,14 +416,16 @@ function handleExitedShellKey(event) {
   return true;
 }
 
-// → / End 采纳联想：补上的那截走 terminal.input，和用户亲手键入走同一条路发给服务器
+// → / End（设置里可以再加上 Tab）采纳联想：补上的那截走 terminal.input，和用户亲手键入走同一条路发给服务器
 function acceptSuggestion(event) {
   const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
-  if (!plain || (event.key !== "ArrowRight" && event.key !== "End")) return false;
-  const suffix = commandSuggest.accept();
-  if (!suffix) return false;
+  const accepts = event.key === "ArrowRight" || event.key === "End"
+    || (event.key === "Tab" && settingsStore.suggestAcceptTab);
+  if (!plain || !accepts) return false;
+  const completion = commandSuggest.accept();
+  if (!completion) return false;
   event.preventDefault();
-  terminal.input(suffix);
+  terminal.input(completion);
   return true;
 }
 
@@ -493,10 +503,13 @@ function capturesRightClick(event) {
   return terminal?.modes.mouseTrackingMode !== "none" && !event.shiftKey;
 }
 
-// 关掉联想时也不记历史：用户关掉它，多半就是不希望本机留下命令记录
+// 关掉联想时也不记历史，不管「记录命令」开没开：用户关掉它，多半就是不希望本机留下命令记录；
+// 「记录命令」是后来才加的，默认开着，只看它的话，早就关掉联想的老用户升级后会悄悄开始被记录
 function handleCommand(command) {
   terminalCwd?.handleCommand(command);
-  if (settingsStore.commandSuggestions) recordCommand(session.value?.profileId ?? null, command);
+  if (settingsStore.commandSuggestions && settingsStore.commandHistoryEnabled) {
+    recordCommand(session.value?.profileId ?? null, command);
+  }
 }
 
 function ensureSnippetsLoaded() {
@@ -506,19 +519,20 @@ function ensureSnippetsLoaded() {
 // 只响应当前活跃标签的响铃，避免后台标签跑任务时突然闪烁或发声打扰正在操作的会话
 function handleBell() {
   if (disposed || !props.active) return;
-  const style = settingsStore.terminalBellStyle;
-  if (style === "visual") {
-    flashBell();
-  } else if (style === "sound") {
-    playTerminalBellSound();
-  }
+  if (settingsStore.terminalBell === "visual") flashBell();
+  else if (settingsStore.terminalBell === "sound") playTerminalBellSound();
 }
 
 // htop、vim 这类程序恢复光标时会带上「关闭闪烁」（CSI ?12l），xterm 收到后直接改掉自己的选项，
 // 退出后光标就一直不闪了。闪不闪听用户在设置里选的，被改掉就改回来
 function restoreCursorBlink() {
-  const cursorBlink = settingsStore.terminalCursorBlink;
+  const { cursorBlink } = settingsStore;
   if (terminal.options.cursorBlink !== cursorBlink) terminal.options.cursorBlink = cursorBlink;
+}
+
+// 有选区，而且还没被「选中即复制」写进过剪贴板
+function hasUncopiedSelection() {
+  return terminal.hasSelection() && !copyOnSelect.hasCopiedSelection();
 }
 
 async function copySelection() {
@@ -610,6 +624,7 @@ defineExpose({
   isSearchOpen,
   canSendData,
   hasSelection: () => terminal?.hasSelection() ?? false,
+  hasUncopiedSelection,
   copySelection,
   pasteText,
   selectAll: () => terminal?.selectAll(),
@@ -623,6 +638,7 @@ defineExpose({
     v-show="active"
     class="terminal-viewport"
     :class="{ 'is-bell-flash': isBellFlashing }"
+    :style="{ '--term-pad': `${settingsStore.terminalPadding}px` }"
     :inert="!active"
     data-terminal-drop
   >

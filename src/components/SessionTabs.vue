@@ -8,6 +8,7 @@ import SessionTabIndicator from "./SessionTabIndicator.vue";
 import { GLASS_CLEAR, LiquidContextMenu, LiquidMenu, stretchIndicator } from "vuerre";
 import { useSortableList } from "../composables/useSortableList";
 import { useProfileStore } from "../stores/profileStore";
+import { useSettingsStore } from "../stores/settingsStore";
 import { resolveProfileOsIcon } from "../config/osIcons";
 import { resolveShellIcon } from "../config/shellIcons";
 import { isDimOnDark } from "../config/iconContrast";
@@ -29,6 +30,7 @@ const props = defineProps({
 const emit = defineEmits(["select-hub", "select", "close", "close-many", "move", "dragging"]);
 const { t } = useI18n();
 const profileStore = useProfileStore();
+const settingsStore = useSettingsStore();
 
 // 标签条自己的选中项，比 activeSessionId 先走一步：点击当场只改标签条（字色、水滴开始滑），
 // 等这一帧画出来再通知外面切会话（见 requestSelection）。外面切的（快捷键、首页卡片、新开会话）照常同步进来
@@ -58,8 +60,19 @@ const hubRef = ref(null);
 const stripRef = ref(null);
 const fadeStart = ref(false);
 const fadeEnd = ref(false);
-// 标签多到放不下、要横向滚时，胶囊尾巴上出一个「全部会话」按钮，点开列出所有会话
+// 标签条是否真的放不下（下方 showOverflowTab 决定要不要把这个能力做成按钮露出来）
 const overflowing = ref(false);
+
+// 胶囊尾巴上的「全部会话」按钮：设置里可选 自动 / 一直显示 / 不显示。
+// 自动档另外要求「不止一个会话」——只剩一个标签时，列表里也只有它自己，
+// 点列表还不如直接点标签；之前关到只剩一个会话时这个按钮还挂在尾巴上，就是这条规则缺了
+const showOverflowTab = computed(() => {
+  if (!props.sessions.length) return false;
+  const mode = settingsStore.sessionOverflowButton;
+  if (mode === "always") return true;
+  if (mode === "never") return false;
+  return overflowing.value && props.sessions.length > 1;
+});
 const isDragging = ref(false);
 const sortingDisabled = computed(() => props.disabled || props.sessions.some((session) => session.isClosing));
 
@@ -485,10 +498,10 @@ watch(
         </TransitionGroup>
       </div>
 
-      <span v-if="overflowing" class="overflow-divider" aria-hidden="true"></span>
+      <span v-if="showOverflowTab" class="overflow-divider" aria-hidden="true"></span>
 
       <LiquidMenu
-        v-if="overflowing"
+        v-if="showOverflowTab"
         :items="overflowMenuItems"
         :content="{ align: 'end' }"
         :disabled="disabled || isDragging"

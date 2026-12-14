@@ -27,22 +27,29 @@ const PROMPT_PATTERNS = [
 
 // 读出 buffer 里一整行的文字，并记下每个字符落在第几格。
 // 中文目录名这类宽字符占两格，字符串下标和格子列号对不上，上色时必须换算。
+// 这个函数在每次终端输出后都会被调到（命令联想、命令标记、目录跟随），
+// 所以内层循环不做多余分配：columns 按行宽一次开好，宽字符多出来的下标往后接着写。
 export function readTerminalRow(buffer, y) {
   const line = buffer.getLine(y);
   if (!line) return null;
 
   const cell = buffer.getNullCell();
-  const columns = [];
+  const columns = new Array(line.length + 1);
   let text = "";
+  let index = 0;
   for (let x = 0; x < line.length; x += 1) {
     line.getCell(x, cell);
     // 宽字符的后半格宽度为 0，内容已经记在前半格
     if (cell.getWidth() === 0) continue;
     const chars = cell.getChars() || " ";
-    for (let index = 0; index < chars.length; index += 1) columns.push(x);
+    for (let offset = 0; offset < chars.length; offset += 1) {
+      columns[index] = x;
+      index += 1;
+    }
     text += chars;
   }
-  columns.push(line.length);
+  columns[index] = line.length;
+  columns.length = index + 1;
   return { text, columns, isWrapped: line.isWrapped };
 }
 

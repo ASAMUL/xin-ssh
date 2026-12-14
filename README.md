@@ -52,7 +52,7 @@ Xin SSH 是一个 SSH 客户端，把终端、文件管理和主机监控放在�
 - 按住 Ctrl / ⌘ 点终端里的路径：文件在编辑器里打开并跳到那一行，目录在文件面板里打开
 - 点一下服务器打印的端口（比如 `listening on :8080`），自动转发到本机并在浏览器里打开
 - 文件拖进终端自动填上路径；从桌面拖进来，先上传到终端当前目录再填路径
-- **命令联想**：打字时用灰字补出历史里匹配的命令，按 → 采纳
+- **命令联想**：打字时用灰字补出历史里匹配的命令，按 → / End（可选 Tab）采纳；来源、起始字数和大小写都能在设置里调
 - **命令标记**：提示符自动上色，跑了 3 秒以上的命令在右侧显示耗时，Ctrl + ↑ / ↓ 在命令之间跳
 - **命令片段**：常用命令存起来，点一下就发
 - **生产机保护**：给连接打开「生产环境」，之后敲 `rm -rf`、`drop database`，或者粘贴多行命令，回车前都会先让你确认
@@ -78,8 +78,24 @@ Xin SSH 是一个 SSH 客户端，把终端、文件管理和主机监控放在�
 - iOS 风格的液态玻璃界面，深色、浅色两套
 - 自带深浅两张壁纸，也能换成自己的；玻璃的通透程度可以调
 - 终端主题：自家的墨樱（深色）和墨樱 · 昼（浅色），以及 Catppuccin、Tokyo Night、Rosé Pine、Gruvbox Material、Nord、Vesper、Dracula、Poimandres
-- 七款等宽字体可选，终端用 WebGL 渲染
+- 七款等宽字体可选，终端默认用 WebGL 渲染，也可以在设置里换成 DOM（虚拟机、远程桌面上更稳）
 - 中文 / English
+
+### 设置
+
+设置窗口左边分六类，改完立即生效，也会自动存盘：
+
+- **外观**：明暗、玻璃通透度、应用壁纸（深浅各一张，可见度和模糊可调）
+- **终端**：光标形状、闪烁、失焦时的样式、行高、字间距、内容边距、最小对比度、回滚行数、制表位宽度、选中即复制、加粗用亮色、右键行为（菜单 / 复制粘贴 / 选中单词）、响铃（关闭 / 画面闪烁 / 提示音）、滚轮速度、平滑滚动、渲染方式
+- **补全**：命令联想开关、起始字符数、Tab 采纳、忽略大小写、提示来源（本连接 / 其他连接 / 命令片段）、本机命令记录的开关与清空
+- **编辑器**：字体跟随终端或单独指定、字号、Tab 宽度、自动换行、自动补全、行号、高亮当前行、括号匹配、自动闭合括号、显示空白字符
+- **连接**：SSH 保活间隔、主机监控刷新间隔
+- **通用**：语言、首页列表样式、面板显隐、显示隐藏文件、文件面板跟随终端目录、关闭窗口前确认、顶部「全部会话」按钮的显示方式、配置目录
+
+终端配色、字体、字号和背景图仍在终端工具栏的「外观」面板里，可以一边调一边看效果。
+
+换下来的壁纸和终端背景图会自动清理：图片复制在配置目录的 `backgrounds/` 下，
+换图、清背景、删连接之后，不再被任何记录引用的那几张会在下次启动（或下一次改背景）时删掉。
 
 ## 截图
 
@@ -101,7 +117,7 @@ Xin SSH 是一个 SSH 客户端，把终端、文件管理和主机监控放在�
 
 ## 下载
 
-去 [Releases](https://github.com/ASAMUL/xin-ssh/releases/latest) 下载对应系统的安装包：
+去 [Releases](https://github.com/ASAMUL/xin-ssh/releases) 下载对应系统的安装包：
 
 - **Windows**：`-setup.exe`
 - **macOS**：`.dmg`，Apple 芯片选 `aarch64`，Intel 选 `x64`
@@ -128,6 +144,44 @@ pnpm tauri dev     # 开发模式
 pnpm tauri build   # 打包安装程序
 pnpm test          # 跑前端单元测试
 ```
+
+## 改代码时需要注意的地方
+
+这一节给改代码的人看：哪些地方必须同步改，以及几个容易踩的坑。
+
+### 改版本号
+
+版本号是 `0.1.6`，**三处必须一致**：
+
+| 文件 | 字段 | 作用 |
+| --- | --- | --- |
+| `package.json` | `version` | 前端包版本 |
+| `src-tauri/tauri.conf.json` | `version` | 安装包显示版本和文件名 |
+| `src-tauri/Cargo.toml` | `[package].version` | Rust crate 版本 |
+
+不用动的地方：`src-tauri/tauri.demo.conf.json` 没有 `version` 字段，会继承主配置；`packages/vuerre/package.json` 是内部组件库，版本独立；`pnpm-lock.yaml` 里的 `0.1.6` 是依赖 `citty` 的版本，跟应用无关。改完重新 `pnpm tauri build` 即可。
+
+### 加一个设置项（终端类选项的完整链路）
+
+一个设置项会在下面这些地方出现。以「光标形状」为例，缺一处就可能读不到、存不上或改了不生效：
+
+1. **`src-tauri/src/models.rs`** 的 `WorkspaceSettings`：加字段，用 `#[serde(default = "...")]` 给默认值，并在 `impl Default` 里补上。这一步最关键——后端 `save_settings` 的字段白名单来自序列化后的这个结构体，字段没在这里声明，前端保存会直接报 `Unknown setting`。旧存档缺字段时靠 `serde(default)` 兜底，一般不用改 `schemaVersion`；只有**重命名/删掉**旧字段才需要在 `migrate_legacy_fields()` 里折算。
+2. **`src/config/preferenceOptions.js`**：可选值数组、默认值、归一化函数（如 `oneOf` / `clampInteger`）都写在这里。滑块的范围（min / max / step / fallback）也只在这一个地方定义，设置页和读档兜底共用。
+3. **`src/stores/settingsStore.js`**：普通项只加进 `OPTION_DEFINITIONS` 一张表——getter 由表自动生成，写盘统一走 `setOption(key, value)`。要跟主题、明暗、布局联动的特殊项才单独写 getter，并把归一化函数登记到 `EXTRA_OPTION_NORMALIZERS`，这样 `setOption` 也能改它。
+4. **`src/components/Settings/TerminalSettings.vue`**（或对应的分类组件）：用 `useSettingOptions({ key: debounceMs })` 声明，拿到的同名属性直接 `v-model`。滑块传 `DEFAULT_OPTION_WRITE_DEBOUNCE_MS` 防抖写盘，开关和下拉传 `0`。`src/composables/useSettingOption.js` 只是把 store 包成 `v-model`，通常不用改。
+5. **`src/components/Terminal/TerminalViewport.vue`**：把选项接到 xterm 实例。分两类，接错地方就会「改了不生效」：
+   - **外观类**（主题、字体、字号、行高、字间距…）：加进 `updateAppearance()` 的 `next` 比对数组，并写回 `terminal.options`。这里有 `appliedAppearance` 缓存，只有数组里的值变了才重设——重设主题会清空字形图集整屏重画，不能每次都做。新值没进这个数组，切回终端时就不会生效。
+   - **行为类**（光标、响铃、回滚、右键、滚动…）：加进 `behaviourOptions`，由那个 `watch` 直接 `Object.assign(terminal.options, next)`，不用重建终端。会改变格子大小的（行高、字间距、内边距）要触发 `scheduleLayout()` 重新量尺寸。
+6. **`src/i18n/messages.js`**：`zh-CN` 和 `en-US` 两份文案都要加，key 保持一致。
+
+### 几个容易踩的坑
+
+- **读取永远走归一化**：前端所有读取都经过 settingsStore 的 getter / `OPTION_DEFINITIONS`，拿到的一定是合法值；不要在组件里再写一遍「这个值认不认识」的判断。
+- **归一化值和滑块范围只有一份**：别在设置页里另写一套可选值或边界，改 `preferenceOptions.js` 一处即可。
+- **写盘只有一个入口**：设置页里统一用 `setOption`，它负责归一化 → 立即预览 → 防抖 → 串行写盘。绕开它直接改 `settings` 会丢失这些行为。
+- **保存失败不回滚**：`applySettingsPatch` / `setOption` 是乐观更新，写盘失败只在界面报错，内存里已是新值，下次启动会回落到旧值——这是刻意设计，不是 bug。
+- **旧值改名要迁移**：改了某个值的字符串（比如右键行为从 `paste` 改成 `copyPaste`），在 `preferenceOptions.js` 的 `LEGACY_*` 映射里折算，老存档才不会悄悄回退到默认值。
+- **不进配置的东西**：密码、私钥口令、OTP、`sessionId` 和终端输出永远不写进配置目录；配置里的 `sessionRestore` 只存连接引用和界面位置。
 
 ## 技术栈
 

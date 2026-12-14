@@ -7,33 +7,29 @@ import { applyGlassTint, normalizeGlassTint } from "../utils/glassTint";
 import { i18n } from "../i18n";
 import { createSerialQueue } from "../utils/serialQueue";
 import { useUiStore } from "./uiStore";
+import { DEFAULT_MONITOR_REFRESH_SECONDS, SETTING_NORMALIZERS } from "../config/preferenceOptions";
 import {
-  TERMINAL_FONTS,
-  TERMINAL_FONT_SIZES,
   normalizeTerminalAppearance,
   normalizeTerminalMaterial,
   normalizeTerminalThemeId,
 } from "../config/terminalThemes";
-import {
-  DEFAULT_TERMINAL_CURSOR_BLINK,
-  normalizeTerminalBellStyle,
-  normalizeTerminalCursorStyle,
-  normalizeTerminalLetterSpacing,
-  normalizeTerminalLineHeight,
-  normalizeTerminalRightClickAction,
-  normalizeTerminalScrollback,
-} from "../config/terminalSettings";
 
-const MONITOR_REFRESH_SECONDS_OPTIONS = [2, 5, 10, 30];
-const DEFAULT_MONITOR_REFRESH_SECONDS = 5;
-// 0 = 禁用 keepalive
-export const SSH_KEEPALIVE_SECONDS_OPTIONS = [0, 15, 30, 60, 120];
-const DEFAULT_SSH_KEEPALIVE_SECONDS = 30;
-const DEFAULT_TERMINAL_FONT_SIZE = 14;
 const DEFAULT_MONITOR_PANE_SIZE = 22;
 const DEFAULT_FILE_PANE_SIZE = 42;
 const DEFAULT_FILE_TREE_SIZE = 22;
 const enqueueSettingsWrite = createSerialQueue();
+// 拖滑块时每格都立刻预览，停手这么久才写一次 settings.json
+export const SLIDER_WRITE_DEBOUNCE_MS = 250;
+// 防抖中的写盘，按设置项分开计时：先后拖两个滑块，前一个不能被后一个顶掉
+const optionWriteTimers = new Map();
+
+// getter 返回归一化后的值：设置页、终端、编辑器拿到的永远是合法值
+const optionGetters = Object.fromEntries(
+  Object.entries(SETTING_NORMALIZERS).map(([key, normalize]) => [
+    key,
+    (state) => normalize(state.settings?.[key]),
+  ]),
+);
 
 export const useSettingsStore = defineStore("settings", {
   state: () => ({
@@ -41,51 +37,22 @@ export const useSettingsStore = defineStore("settings", {
     workspaceDir: null,
   }),
   getters: {
+    ...optionGetters,
     locale: (state) => state.settings?.locale ?? "zh-CN",
-    monitorRefreshSeconds: (state) =>
-      normalizeMonitorRefreshSeconds(state.settings?.monitorRefreshSeconds),
-    sshKeepaliveSeconds: (state) =>
-      normalizeSshKeepaliveSeconds(state.settings?.sshKeepaliveSeconds),
     // 老存档里可能还是已下线的主题 id，读的时候折算成现在的家族
     terminalTheme: (state) => normalizeTerminalThemeId(state.settings?.terminalTheme),
     terminalAppearance: (state) => normalizeTerminalAppearance(state.settings?.terminalAppearance),
     terminalMaterial: (state) => normalizeTerminalMaterial(state.settings?.terminalMaterial),
-    commandSuggestions: (state) => state.settings?.commandSuggestions ?? true,
-    followTerminalCwd: (state) => state.settings?.followTerminalCwd ?? true,
-    terminalFontFamily: (state) =>
-      normalizeTerminalFontFamily(state.settings?.terminalFontFamily),
-    terminalFontSize: (state) => normalizeTerminalFontSize(state.settings?.terminalFontSize),
-    terminalCursorStyle: (state) =>
-      normalizeTerminalCursorStyle(state.settings?.terminalCursorStyle),
-    terminalCursorBlink: (state) =>
-      state.settings?.terminalCursorBlink ?? DEFAULT_TERMINAL_CURSOR_BLINK,
-    terminalLineHeight: (state) =>
-      normalizeTerminalLineHeight(state.settings?.terminalLineHeight),
-    terminalLetterSpacing: (state) =>
-      normalizeTerminalLetterSpacing(state.settings?.terminalLetterSpacing),
-    terminalScrollback: (state) =>
-      normalizeTerminalScrollback(state.settings?.terminalScrollback),
-    terminalCopyOnSelect: (state) => Boolean(state.settings?.terminalCopyOnSelect),
-    terminalRightClickAction: (state) =>
-      normalizeTerminalRightClickAction(state.settings?.terminalRightClickAction),
-    terminalBellStyle: (state) =>
-      normalizeTerminalBellStyle(state.settings?.terminalBellStyle),
-    terminalMacOptionIsMeta: (state) => Boolean(state.settings?.terminalMacOptionIsMeta),
-    restoreSessionsOnStartup: (state) => state.settings?.restoreSessionsOnStartup ?? true,
-    confirmOnClose: (state) => state.settings?.confirmOnClose ?? true,
-    showMonitorSidebar: (state) => state.settings?.showMonitorSidebar ?? true,
-    showFileExplorer: (state) => state.settings?.showFileExplorer ?? true,
-    showFileTree: (state) => state.settings?.showFileTree ?? true,
-    showHiddenFiles: (state) => state.settings?.showHiddenFiles ?? true,
+    // 编辑器实际用的字体：跟随终端，或者还没单独选过，就用终端那一款
+    editorFont() {
+      return (!this.editorFollowTerminalFont && this.editorFontFamily) || this.terminalFontFamily;
+    },
     monitorPaneSize: (state) =>
       normalizePaneSize(state.settings?.monitorPaneSize, DEFAULT_MONITOR_PANE_SIZE),
     filePaneSize: (state) =>
       normalizePaneSize(state.settings?.filePaneSize, DEFAULT_FILE_PANE_SIZE),
     fileTreeSize: (state) =>
       normalizePaneSize(state.settings?.fileTreeSize, DEFAULT_FILE_TREE_SIZE),
-    // 默认列表：主机是纯文字记录，一行正好装下；卡片视图保留给喜欢的人手动切
-    homeViewMode: (state) =>
-      state.settings?.homeViewMode === "grid" ? "grid" : "list",
     terminalBackground: (state) => normalizeTerminalBackground(state.settings?.terminalBackground),
     appearanceMode: (state) => normalizeAppearanceMode(state.settings?.appearanceMode),
     glassTint: (state) => normalizeGlassTint(state.settings?.glassTint),
@@ -137,12 +104,29 @@ export const useSettingsStore = defineStore("settings", {
       return enqueueSettingsWrite(() => saveSettings(patch, workspaceDir));
     },
     // 布局/外观类偏好：先改内存立即生效，持久化失败不回滚（下次启动回落到旧值）
-    applySettingsPatch(partial) {
-      return this.patchSettings(partial).catch((error) => {
+    applySettingsPatch(partial, workspaceDir = this.workspaceDir) {
+      return this.patchSettings(partial, workspaceDir).catch((error) => {
         console.warn("[Xin SSH] settings patch failed", error);
         useUiStore().setError(error);
         return null;
       });
+    },
+    // SETTING_NORMALIZERS 里那些普通设置的统一写法：归一化 → 立即生效 → 落盘。
+    // 滑块传 debounceMs，界面每动一格都跟手，但不会每一格都写一次 settings.json
+    setOption(key, value, debounceMs = 0) {
+      const patch = { [key]: SETTING_NORMALIZERS[key](value) };
+      clearTimeout(optionWriteTimers.get(key));
+      optionWriteTimers.delete(key);
+      if (!debounceMs) return this.applySettingsPatch(patch);
+
+      this.previewSettings(patch);
+      // 等待期间可能换了工作区，这一笔仍然只属于拖滑块时的那个
+      const workspaceDir = this.workspaceDir;
+      optionWriteTimers.set(key, setTimeout(() => {
+        optionWriteTimers.delete(key);
+        this.applySettingsPatch(patch, workspaceDir);
+      }, debounceMs));
+      return Promise.resolve();
     },
     toggleMonitorSidebar() {
       return this.applySettingsPatch({ showMonitorSidebar: !this.showMonitorSidebar });
@@ -157,91 +141,16 @@ export const useSettingsStore = defineStore("settings", {
       return this.applySettingsPatch({ showHiddenFiles: !this.showHiddenFiles });
     },
     setHomeViewMode(homeViewMode) {
-      return this.applySettingsPatch({
-        homeViewMode: homeViewMode === "grid" ? "grid" : "list",
-      });
+      return this.setOption("homeViewMode", homeViewMode);
     },
     setLocale(locale) {
       return this.patchSettings({ locale });
     },
     setMonitorRefreshSeconds(seconds) {
-      return this.patchSettings({
-        monitorRefreshSeconds: normalizeMonitorRefreshSeconds(seconds),
-      });
-    },
-    setSshKeepaliveSeconds(seconds) {
-      return this.patchSettings({
-        sshKeepaliveSeconds: normalizeSshKeepaliveSeconds(seconds),
-      });
+      return this.setOption("monitorRefreshSeconds", seconds);
     },
     setTerminalTheme(terminalTheme) {
       return this.patchSettings({ terminalTheme });
-    },
-    setTerminalFontFamily(terminalFontFamily) {
-      return this.patchSettings({
-        terminalFontFamily: normalizeTerminalFontFamily(terminalFontFamily),
-      });
-    },
-    setTerminalFontSize(terminalFontSize) {
-      return this.patchSettings({
-        terminalFontSize: normalizeTerminalFontSize(terminalFontSize),
-      });
-    },
-    // 以下终端偏好改动后需立刻反映到全部已打开的终端实例，落盘失败不回滚界面状态（与主题/外观偏好一致）
-    setTerminalCursorStyle(terminalCursorStyle) {
-      return this.applySettingsPatch({
-        terminalCursorStyle: normalizeTerminalCursorStyle(terminalCursorStyle),
-      });
-    },
-    setTerminalCursorBlink(terminalCursorBlink) {
-      return this.applySettingsPatch({
-        terminalCursorBlink: Boolean(terminalCursorBlink),
-      });
-    },
-    setTerminalLineHeight(terminalLineHeight) {
-      return this.applySettingsPatch({
-        terminalLineHeight: normalizeTerminalLineHeight(terminalLineHeight),
-      });
-    },
-    setTerminalLetterSpacing(terminalLetterSpacing) {
-      return this.applySettingsPatch({
-        terminalLetterSpacing: normalizeTerminalLetterSpacing(terminalLetterSpacing),
-      });
-    },
-    setTerminalScrollback(terminalScrollback) {
-      return this.applySettingsPatch({
-        terminalScrollback: normalizeTerminalScrollback(terminalScrollback),
-      });
-    },
-    setTerminalCopyOnSelect(terminalCopyOnSelect) {
-      return this.applySettingsPatch({
-        terminalCopyOnSelect: Boolean(terminalCopyOnSelect),
-      });
-    },
-    setTerminalRightClickAction(terminalRightClickAction) {
-      return this.applySettingsPatch({
-        terminalRightClickAction: normalizeTerminalRightClickAction(terminalRightClickAction),
-      });
-    },
-    setTerminalBellStyle(terminalBellStyle) {
-      return this.applySettingsPatch({
-        terminalBellStyle: normalizeTerminalBellStyle(terminalBellStyle),
-      });
-    },
-    setTerminalMacOptionIsMeta(terminalMacOptionIsMeta) {
-      return this.applySettingsPatch({
-        terminalMacOptionIsMeta: Boolean(terminalMacOptionIsMeta),
-      });
-    },
-    setRestoreSessionsOnStartup(restoreSessionsOnStartup) {
-      return this.applySettingsPatch({
-        restoreSessionsOnStartup: Boolean(restoreSessionsOnStartup),
-      });
-    },
-    setConfirmOnClose(confirmOnClose) {
-      return this.applySettingsPatch({
-        confirmOnClose: Boolean(confirmOnClose),
-      });
     },
     // 全局终端背景图；单个连接可在外观面板里覆盖成自己的一张
     setTerminalBackground(terminalBackground, workspaceDir = this.workspaceDir) {
@@ -252,12 +161,6 @@ export const useSettingsStore = defineStore("settings", {
       const mode = normalizeAppearanceMode(appearanceMode);
       return this.applySettingsPatch({ appearanceMode: mode });
     },
-    setCommandSuggestions(commandSuggestions) {
-      return this.applySettingsPatch({ commandSuggestions: Boolean(commandSuggestions) });
-    },
-    setFollowTerminalCwd(followTerminalCwd) {
-      return this.applySettingsPatch({ followTerminalCwd: Boolean(followTerminalCwd) });
-    },
     setGlassTint(glassTint) {
       return this.applySettingsPatch({ glassTint: normalizeGlassTint(glassTint) });
     },
@@ -267,38 +170,6 @@ export const useSettingsStore = defineStore("settings", {
     },
   },
 });
-
-function normalizeMonitorRefreshSeconds(value) {
-  const seconds = Number(value);
-  if (MONITOR_REFRESH_SECONDS_OPTIONS.includes(seconds)) {
-    return seconds;
-  }
-
-  return DEFAULT_MONITOR_REFRESH_SECONDS;
-}
-
-function normalizeSshKeepaliveSeconds(value) {
-  const seconds = Number(value);
-  if (SSH_KEEPALIVE_SECONDS_OPTIONS.includes(seconds)) {
-    return seconds;
-  }
-
-  return DEFAULT_SSH_KEEPALIVE_SECONDS;
-}
-
-function normalizeTerminalFontFamily(value) {
-  const font = TERMINAL_FONTS.find((item) => item.name === value);
-  return (font ?? TERMINAL_FONTS[0]).name;
-}
-
-function normalizeTerminalFontSize(value) {
-  const size = Number(value);
-  if (TERMINAL_FONT_SIZES.includes(size)) {
-    return size;
-  }
-
-  return DEFAULT_TERMINAL_FONT_SIZE;
-}
 
 function normalizePaneSize(value, fallback) {
   const size = Number(value);

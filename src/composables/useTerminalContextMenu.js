@@ -58,9 +58,8 @@ export function useTerminalContextMenu(activeTerminal, actions) {
 
   // 挂在捕获阶段，赶在菜单触发器之前决定这次右键归谁。
   // 只有点在终端画面上才走终端逻辑；xterm 右键时会把隐藏输入框挪到鼠标底下，所以先认 .xterm 再认输入框。
-  // 拦掉默认行为后 Reka 不会开菜单，WebView 也不会弹自带的；若用户设为「右键直接粘贴」，则顺手执行粘贴
-  // （仍走 terminal.pasteText，生产机多行粘贴确认和 vim/tmux 鼠标捕获都会原样保留）。
-  // 键盘菜单键是想看菜单，不能把剪贴板贴出去；连接断开时没处可贴，也照常弹菜单，至少还能复制和查找
+  // 拦掉默认行为后 Reka 不会开菜单，WebView 也不会弹自带的。
+  // 设成「复制粘贴」「选中单词」时只有真的点右键才照办：键盘菜单键是想看菜单，不能把剪贴板贴出去
   function routeRightClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(".xterm")) {
@@ -69,14 +68,29 @@ export function useTerminalContextMenu(activeTerminal, actions) {
         event.preventDefault();
         return;
       }
-      if (settingsStore.terminalRightClickAction === "paste" && terminal.canSendData && isMouseRightClick(event)) {
-        event.preventDefault();
-        paste();
-      }
+      if (isMouseRightClick(event) && runRightClickBehavior(terminal)) event.preventDefault();
       return;
     }
     if (target?.closest(EDITABLE_TARGETS)) event.stopPropagation();
     else event.preventDefault();
+  }
+
+  // 返回 true 表示这次右键已经有了去处，不用再弹菜单
+  function runRightClickBehavior(terminal) {
+    const behavior = settingsStore.rightClickBehavior;
+    // 选词由 xterm 自己在这次事件里完成（rightClickSelectsWord），这里只要别让菜单盖上去
+    if (behavior === "selectWord") return true;
+    if (behavior !== "copyPaste") return false;
+    // 已经自动复制过的选区不算「要复制」：开着选中即复制的人右键就是想粘贴
+    if (terminal.hasUncopiedSelection()) {
+      terminal.copySelection();
+      return true;
+    }
+    // 连接断开时没处可贴，照常弹菜单，至少还能查找和清空
+    if (!terminal.canSendData) return false;
+    // 走 terminal.pasteText：生产机上多行粘贴仍然会先确认
+    paste();
+    return true;
   }
 
   // 等菜单真打开再读选区：Mac 上 xterm 右键会先选中光标下的单词，那一步比捕获阶段晚

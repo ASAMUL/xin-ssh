@@ -738,7 +738,7 @@ function goForward() {
 }
 
 function toggleFollowTerminal() {
-  settingsStore.setFollowTerminalCwd(!followTerminal.value);
+  settingsStore.setOption("followTerminalCwd", !followTerminal.value);
 }
 
 // 刚打开就先对齐一次：打开它的时候，多半就是想看终端现在在哪。

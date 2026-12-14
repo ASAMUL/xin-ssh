@@ -1,6 +1,7 @@
 import { isMac } from "./platform.js";
 
-// 可编辑的地方留着 WebView 自带菜单：剪切 / 复制 / 粘贴在那里有用
+// 可编辑的地方不在这里强关：输入框的右键由 EditableContextMenu 接管。
+// 万一某个可编辑元素没被接住（比如原生 <select>），留一个系统菜单也比「右键什么都不弹」好
 export const EDITABLE_TARGETS = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 
 // contextmenu 事件不一定来自鼠标：键盘上的菜单键也会触发它。Mac 上 Ctrl+点按等于右键

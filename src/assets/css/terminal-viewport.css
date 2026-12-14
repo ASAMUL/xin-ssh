@@ -16,7 +16,9 @@
 .terminal-xterm :deep(.xterm) {
   width: 100%;
   height: 100%;
-  padding: 14px 16px 20px;
+  /* 上下留白比左右紧一点：底部略多，光标停在最后一行时不贴边。
+     16px（默认值）时正好是原来的 14 / 16 / 20，设置里调大调小按同一比例走 */
+  padding: calc(var(--term-pad, 16px) * 0.875) var(--term-pad, 16px) calc(var(--term-pad, 16px) * 1.25);
 }
 
 /* xterm 6 的旧 viewport 仅用于 overview ruler，不能遮挡透明背景。 */
