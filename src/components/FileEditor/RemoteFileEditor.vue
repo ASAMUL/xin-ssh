@@ -1,8 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RefreshCw } from "@respeak/lucide-motion-vue";
-import CodeMirrorEditor from "./CodeMirrorEditor.vue";
 import MotionIcon from "../MotionIcon.vue";
 import {
   TERMINAL_FONTS,
@@ -17,6 +16,11 @@ import { resolvedAppearance } from "../../utils/appearanceMode";
 import { errorCode, localizeError } from "../../utils/appError";
 
 const { t, locale } = useI18n();
+
+// CodeMirror 和整套语言包是启动包里最大的一块，而只有真的打开文件时才用得上：
+// 拆成异步组件以后，启动时既不用解析也不用执行它，第一次打开文件再从本地磁盘读这一块
+// （弹窗本身仍然是同步的，开合的过渡动画不受影响）
+const CodeMirrorEditor = defineAsyncComponent(() => import("./CodeMirrorEditor.vue"));
 const editorStore = useEditorStore();
 const settingsStore = useSettingsStore();
 const uiStore = useUiStore();
@@ -31,11 +35,14 @@ const editorModalUi = {
   footer: "justify-between gap-3",
 };
 
-// 编辑器与终端共用等宽字体设置
+// 编辑器字体默认跟随终端，也可以在设置里单独选一款字 / 一个字号
 const editorFontStack = computed(() => {
-  const font = TERMINAL_FONTS.find((item) => item.name === settingsStore.terminalFontFamily);
+  const font = TERMINAL_FONTS.find((item) => item.name === settingsStore.editorFontFamilyResolved);
   return (font ?? TERMINAL_FONTS[0]).stack;
 });
+
+// 字号走 CSS 变量而不是 CodeMirror 的 theme：换字号只改一个变量，不用重建编辑器
+const editorFontSize = computed(() => settingsStore.editorFontSizeResolved);
 
 // 编辑器和终端用同一版调色板：终端主题、终端明暗（跟随应用时看应用明暗）都算进去
 const editorTheme = computed(() => buildEditorTheme(resolveThemeVariant(
@@ -214,9 +221,13 @@ function handleCursorChange(position) {
 
       <template v-else>
         <CodeMirrorEditor
+          v-if="editorStore.hasDocument"
           ref="editorRef"
           class="remote-editor-surface"
-          :style="[editorTheme, { fontFamily: editorFontStack }]"
+          :style="[
+            editorTheme,
+            { fontFamily: editorFontStack, '--xin-editor-font-size': `${editorFontSize}px` },
+          ]"
           :content="editorStore.initialContent"
           :filename="editorStore.name"
           :initial-position="editorStore.initialPosition"

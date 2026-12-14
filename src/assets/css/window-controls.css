@@ -17,6 +17,17 @@
   font-size: 16px;
 }
 
+/* Windows 标题栏的符号：10×10 视图框、1px 细线、直角。
+   实际尺寸由组件按系统 DPI 算好写进 --caption-glyph（100% 下是 10px，
+   125% / 150% 会换成整设备像素对应的 CSS 尺寸），这里只负责吃这个变量 */
+.window-glyph {
+  width: var(--caption-glyph, 10px);
+  height: var(--caption-glyph, 10px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
 .window-control:hover {
   background: rgb(var(--xin-neutral-rgb) / 0.14);
 }
@@ -25,4 +36,3 @@
   color: #ffffff;
   background: var(--xin-danger);
 }
-

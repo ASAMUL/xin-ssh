@@ -1,0 +1,70 @@
+/* 设置页里几个分类共用的控件（SettingsTabs 由多个 *.vue 拆分，样式必须全局）：
+   分段控件压在白卡片上不能是实心主色，滑块行要带上当前取值。 */
+
+.settings-segment {
+  min-width: 200px;
+  max-width: 100%;
+}
+
+.settings-segment [data-slot="list"] {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(var(--xin-ink-rgb) / 0.06);
+}
+
+.settings-segment [data-slot="trigger"] {
+  height: 28px;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--xin-text-secondary);
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+.settings-segment [data-slot="trigger"][data-state="active"] {
+  color: var(--lg-droplet-rose-text);
+}
+
+.settings-segment [data-slot="indicator"] {
+  border-radius: 8px;
+  background: var(--lg-droplet-rose);
+  box-shadow: var(--lg-droplet-rose-shadow);
+}
+
+/* 整行自定义内容：滑块放不下标签列，单独占一行 */
+.settings-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.settings-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-slider-value {
+  color: var(--xin-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 只是说明性质的取值（不可改），和可点的控件区分开 */
+.settings-readonly-value {
+  color: var(--xin-text-muted);
+  font-size: 12.5px;
+}
+
+/* 下拉框。Nuxt UI 的弹出列表宽度**等于触发按钮宽度**（w-(--reka-select-trigger-width)、
+   选项文字还会 truncate），所以触发按钮必须留够宽，否则「Cascadia Code」在列表里全被截成「C…」。
+   这条规则以前写在 settings-window.css 的 scoped 样式里，只有设置窗口自己的模板吃得到；
+   终端 / 补全 / 编辑器这几页拆成子组件以后，里面的下拉就没有宽度了——统一放全局才能都生效 */
+.settings-select {
+  min-width: 200px;
+  max-width: 100%;
+}

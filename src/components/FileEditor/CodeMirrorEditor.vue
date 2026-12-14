@@ -1,14 +1,50 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { basicSetup } from "codemirror";
-import { EditorView, keymap } from "@codemirror/view";
+import {
+  EditorView,
+  keymap,
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  highlightWhitespace,
+  lineNumbers,
+  rectangularSelection,
+} from "@codemirror/view";
 import { Compartment, EditorState } from "@codemirror/state";
-import { indentWithTab } from "@codemirror/commands";
-import { closeSearchPanel, openSearchPanel, search } from "@codemirror/search";
-import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  HighlightStyle,
+  LanguageDescription,
+  bracketMatching,
+  defaultHighlightStyle,
+  foldGutter,
+  foldKeymap,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completeAnyWord,
+  completionKeymap,
+} from "@codemirror/autocomplete";
+import {
+  closeSearchPanel,
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
+import { lintKeymap } from "@codemirror/lint";
 import { tags } from "@lezer/highlight";
 import EditorSearchPanel from "./EditorSearchPanel.vue";
 import { editorLanguages } from "../../utils/editorLanguages";
+import { useSettingsStore } from "../../stores/settingsStore";
 
 const props = defineProps({
   content: {
@@ -33,6 +69,7 @@ const props = defineProps({
 
 const emit = defineEmits(["change", "save", "language-change", "cursor-change"]);
 
+const settingsStore = useSettingsStore();
 const host = ref(null);
 const searchPanel = ref(null);
 const searchOpen = ref(false);
@@ -41,6 +78,15 @@ const editorView = shallowRef(null);
 const docVersion = ref(0);
 const selectionVersion = ref(0);
 const languageCompartment = new Compartment();
+// 可配置的部分各占一个 compartment：改设置时只重配这几条，文档、撤销历史和光标都不受影响
+const wrapCompartment = new Compartment();
+const indentCompartment = new Compartment();
+const lineNumberCompartment = new Compartment();
+const activeLineCompartment = new Compartment();
+const bracketCompartment = new Compartment();
+const completionCompartment = new Compartment();
+const bracketsCompartment = new Compartment();
+const whitespaceCompartment = new Compartment();
 let view = null;
 let languageLoadToken = 0;
 let activeLanguageName = null;
@@ -164,6 +210,21 @@ watch(
   },
 );
 
+// 设置里改了编辑器选项就重配对应的 compartment：文档、撤销历史和滚动位置都还在
+watch(
+  () => [
+    settingsStore.editorWordWrap,
+    settingsStore.editorTabSize,
+    settingsStore.editorLineNumbers,
+    settingsStore.editorHighlightActiveLine,
+    settingsStore.editorBracketMatching,
+    settingsStore.editorAutocomplete,
+    settingsStore.editorCloseBrackets,
+    settingsStore.editorHighlightWhitespace,
+  ],
+  () => applyEditorOptions(),
+);
+
 function createEditorState(doc) {
   return EditorState.create({
     doc,
@@ -202,9 +263,36 @@ function createEditorState(doc) {
           return { dom, top: true };
         },
       }),
-      basicSetup,
-      EditorState.readOnly.of(props.readOnly),
+      // 编辑体验和 codemirror 的 basicSetup 对齐；能单独关掉的那几条分别装进 compartment，
+      // 其余（撤销历史、特殊字符可视化、括号自动补全、多选、矩形选择……）始终打开
+      highlightSpecialChars(),
+      history(),
+      foldGutter(),
+      drawSelection(),
+      dropCursor(),
+      EditorState.allowMultipleSelections.of(true),
+      indentOnInput(),
+      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       syntaxHighlighting(syntaxHighlightTheme),
+      rectangularSelection(),
+      crosshairCursor(),
+      highlightSelectionMatches(),
+      keymap.of([
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...historyKeymap,
+        ...foldKeymap,
+        ...lintKeymap,
+      ]),
+      wrapCompartment.of(wrapExtension()),
+      indentCompartment.of(indentExtensions()),
+      lineNumberCompartment.of(lineNumberExtensions()),
+      activeLineCompartment.of(activeLineExtension()),
+      bracketCompartment.of(bracketExtension()),
+      bracketsCompartment.of(closeBracketsExtensions()),
+      whitespaceCompartment.of(whitespaceExtension()),
+      completionCompartment.of(completionExtensions(settingsStore.editorAutocomplete)),
+      EditorState.readOnly.of(props.readOnly),
       languageCompartment.of([]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
@@ -216,6 +304,66 @@ function createEditorState(doc) {
           selectionVersion.value += 1;
         }
       }),
+    ],
+  });
+}
+
+// —— 可配置的几条扩展：每次都是从设置现算，重配时也只碰自己那一条 ——
+
+function wrapExtension() {
+  return settingsStore.editorWordWrap ? EditorView.lineWrapping : [];
+}
+
+function indentExtensions() {
+  const size = settingsStore.editorTabSize;
+  return [EditorState.tabSize.of(size), indentUnit.of(" ".repeat(size))];
+}
+
+function lineNumberExtensions() {
+  return settingsStore.editorLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [];
+}
+
+function activeLineExtension() {
+  return settingsStore.editorHighlightActiveLine ? highlightActiveLine() : [];
+}
+
+function bracketExtension() {
+  return settingsStore.editorBracketMatching ? bracketMatching() : [];
+}
+
+// 括号自动闭合（打 ( 补 )）连同它的 Backspace / Enter 规则一起开关：
+// 只撤掉输入规则、留下键位的话，退格会去删一个根本不存在的配对
+function closeBracketsExtensions() {
+  return settingsStore.editorCloseBrackets ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [];
+}
+
+function whitespaceExtension() {
+  return settingsStore.editorHighlightWhitespace ? highlightWhitespace() : [];
+}
+
+// 语言包自己会提供补全（languageData 里的 autocomplete）；再叠一层「文档里出现过的词」，
+// 纯文本配置、日志、脚本片段也有候选。关掉时连补全的快捷键一起撤掉，Tab / 方向键回到普通编辑行为
+function completionExtensions(enabled) {
+  if (!enabled) return [];
+  return [
+    autocompletion({ maxRenderedOptions: 12 }),
+    EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
+    keymap.of(completionKeymap),
+  ];
+}
+
+function applyEditorOptions() {
+  if (!view) return;
+  view.dispatch({
+    effects: [
+      wrapCompartment.reconfigure(wrapExtension()),
+      indentCompartment.reconfigure(indentExtensions()),
+      lineNumberCompartment.reconfigure(lineNumberExtensions()),
+      activeLineCompartment.reconfigure(activeLineExtension()),
+      bracketCompartment.reconfigure(bracketExtension()),
+      bracketsCompartment.reconfigure(closeBracketsExtensions()),
+      whitespaceCompartment.reconfigure(whitespaceExtension()),
+      completionCompartment.reconfigure(completionExtensions(settingsStore.editorAutocomplete)),
     ],
   });
 }

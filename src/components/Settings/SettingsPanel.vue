@@ -1,23 +1,28 @@
 <script setup>
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useToast } from "@nuxt/ui/composables";
 import { openPath } from "@tauri-apps/plugin-opener";
-import { clearCommandHistory } from "../../services/commandHistory";
 import { useAppStore } from "../../stores/appStore";
-import { useSettingsStore, SSH_KEEPALIVE_SECONDS_OPTIONS } from "../../stores/settingsStore";
+import {
+  useSettingsStore,
+  MONITOR_REFRESH_SECONDS_OPTIONS,
+  SSH_KEEPALIVE_SECONDS_OPTIONS,
+} from "../../stores/settingsStore";
+import { useSettingOptions } from "../../composables/useSettingOption";
 import { useUiStore } from "../../stores/uiStore";
+import { SESSION_OVERFLOW_BUTTONS } from "../../config/preferenceOptions";
 import NavWindowPane from "../NavWindowPane.vue";
 import GlassTintSetting from "./GlassTintSetting.vue";
 import WallpaperSetting from "./WallpaperSetting.vue";
+import TerminalSettings from "./TerminalSettings.vue";
+import CompletionSettings from "./CompletionSettings.vue";
+import EditorSettings from "./EditorSettings.vue";
 
 const emit = defineEmits(["close"]);
 const { t } = useI18n();
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const uiStore = useUiStore();
-const toast = useToast();
-const isClearingHistory = ref(false);
 
 // 左边分类、右边是这一类的设置（macOS 系统设置的结构）。设置项会越加越多，
 // 一整页从上滚到下很快就找不到东西；分好类以后加新项只是往某一页里多放一张卡片
@@ -25,6 +30,9 @@ const activeSection = ref("appearance");
 const sectionItems = computed(() => [
   { value: "appearance", label: t("settings.appearance"), icon: "i-lucide-palette", slot: "appearance" },
   { value: "terminal", label: t("settings.terminal"), icon: "i-lucide-square-terminal", slot: "terminal" },
+  { value: "completion", label: t("settings.completion"), icon: "i-lucide-sparkles", slot: "completion" },
+  { value: "editor", label: t("settings.editor"), icon: "i-lucide-file-code-2", slot: "editor" },
+  { value: "connection", label: t("settings.connection"), icon: "i-lucide-plug", slot: "connection" },
   { value: "general", label: t("settings.general"), icon: "i-lucide-settings-2", slot: "general" },
 ]);
 
@@ -50,23 +58,6 @@ const appearanceItems = computed(() => [
   { value: "dark", label: t("settings.appearanceDark"), icon: "i-lucide-moon" },
 ]);
 
-const commandSuggestions = computed({
-  get: () => settingsStore.commandSuggestions,
-  set: (value) => settingsStore.setCommandSuggestions(value),
-});
-
-async function clearHistory() {
-  isClearingHistory.value = true;
-  try {
-    await clearCommandHistory();
-    toast.add({ title: t("settings.commandHistoryCleared"), color: "success", icon: "i-lucide-check" });
-  } catch (error) {
-    uiStore.setError(error);
-  } finally {
-    isClearingHistory.value = false;
-  }
-}
-
 const sshKeepaliveSeconds = computed({
   get: () => settingsStore.sshKeepaliveSeconds,
   set: (value) => settingsStore.setSshKeepaliveSeconds(value),
@@ -79,6 +70,49 @@ const keepaliveItems = computed(() =>
         ? t("settings.keepaliveOff")
         : t("settings.keepaliveSeconds", { seconds }),
     value: seconds,
+  })),
+);
+
+const monitorRefreshItems = computed(() =>
+  MONITOR_REFRESH_SECONDS_OPTIONS.map((seconds) => ({
+    label: t("settings.monitorRefreshSeconds", { seconds }),
+    value: seconds,
+  })),
+);
+
+const {
+  monitorRefreshSeconds,
+  showMonitorSidebar,
+  showFileExplorer,
+  showFileTree,
+  showHiddenFiles,
+  followTerminalCwd,
+  confirmCloseWindow,
+  sessionOverflowButton,
+  homeViewMode,
+} = useSettingOptions({
+  monitorRefreshSeconds: 0,
+  showMonitorSidebar: 0,
+  showFileExplorer: 0,
+  showFileTree: 0,
+  showHiddenFiles: 0,
+  followTerminalCwd: 0,
+  confirmCloseWindow: 0,
+  sessionOverflowButton: 0,
+  homeViewMode: 0,
+});
+
+// 首页连接一览的排布：列表（一行一个，信息最全）或卡片
+const homeViewItems = computed(() => [
+  { value: "list", label: t("settings.homeViewOptions.list"), icon: "i-lucide-list" },
+  { value: "grid", label: t("settings.homeViewOptions.grid"), icon: "i-lucide-layout-grid" },
+]);
+
+// 顶栏胶囊右端那个按钮：标签多到放不下时才会出现，也可以强制常驻或彻底关掉
+const sessionOverflowItems = computed(() =>
+  SESSION_OVERFLOW_BUTTONS.map((value) => ({
+    label: t(`settings.sessionOverflowOptions.${value}`),
+    value,
   })),
 );
 
@@ -140,28 +174,27 @@ async function openWorkspaceDir() {
         <template #terminal>
           <NavWindowPane :title="t('settings.terminal')">
             <section class="form-section">
-              <div class="form-list">
-                <label class="form-row form-row-split">
-                  <span class="form-row-label">{{ t("settings.commandSuggestions") }}</span>
-                  <USwitch v-model="commandSuggestions" />
-                </label>
-                <div class="form-row form-row-split">
-                  <span class="form-row-label">{{ t("settings.commandHistory") }}</span>
-                  <UButton
-                    color="neutral"
-                    variant="soft"
-                    size="sm"
-                    icon="i-lucide-eraser"
-                    :label="t('settings.clearCommandHistory')"
-                    :loading="isClearingHistory"
-                    @click="clearHistory"
-                  />
-                </div>
-              </div>
-              <p class="form-section-footer">{{ t("settings.commandSuggestionsHint") }}</p>
+              <p class="form-section-footer">{{ t("settings.terminalLookHint") }}</p>
             </section>
+            <TerminalSettings />
+          </NavWindowPane>
+        </template>
+
+        <template #completion>
+          <NavWindowPane :title="t('settings.completion')">
+            <CompletionSettings />
+          </NavWindowPane>
+        </template>
+
+        <template #editor>
+          <NavWindowPane :title="t('settings.editor')">
+            <EditorSettings />
+          </NavWindowPane>
+        </template>
+
+        <template #connection>
+          <NavWindowPane :title="t('settings.connection')">
             <section class="form-section">
-              <h4 class="form-section-title">{{ t("settings.connection") }}</h4>
               <div class="form-list">
                 <div class="form-row form-row-split">
                   <span class="form-row-label">{{ t("settings.keepalive") }}</span>
@@ -173,8 +206,21 @@ async function openWorkspaceDir() {
                     :items="keepaliveItems"
                   />
                 </div>
+                <div class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.monitorRefresh") }}</span>
+                  <USelect
+                    v-model="monitorRefreshSeconds"
+                    class="settings-select"
+                    variant="soft"
+                    size="sm"
+                    :items="monitorRefreshItems"
+                  />
+                </div>
               </div>
               <p class="form-section-footer">{{ t("settings.keepaliveHint") }}</p>
+            </section>
+            <section class="form-section">
+              <p class="form-section-footer">{{ t("settings.monitorRefreshHint") }}</p>
             </section>
           </NavWindowPane>
         </template>
@@ -187,8 +233,69 @@ async function openWorkspaceDir() {
                   <span class="form-row-label">{{ t("settings.language") }}</span>
                   <USelect v-model="locale" class="settings-select" variant="soft" size="sm" :items="localeItems" />
                 </div>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.confirmCloseWindow") }}</span>
+                  <USwitch v-model="confirmCloseWindow" />
+                </label>
               </div>
+              <p class="form-section-footer">{{ t("settings.confirmCloseWindowHint") }}</p>
             </section>
+
+            <section class="form-section">
+              <h4 class="form-section-title">{{ t("settings.layout") }}</h4>
+              <div class="form-list">
+                <div class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.homeViewMode") }}</span>
+                  <UTabs
+                    v-model="homeViewMode"
+                    class="settings-segment"
+                    variant="pill"
+                    size="sm"
+                    :items="homeViewItems"
+                    :content="false"
+                  />
+                </div>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.panelSidebar") }}</span>
+                  <USwitch v-model="showMonitorSidebar" />
+                </label>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.panelFiles") }}</span>
+                  <USwitch v-model="showFileExplorer" />
+                </label>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.panelTree") }}</span>
+                  <USwitch v-model="showFileTree" />
+                </label>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.hiddenFiles") }}</span>
+                  <USwitch v-model="showHiddenFiles" />
+                </label>
+                <label class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.followCwd") }}</span>
+                  <USwitch v-model="followTerminalCwd" />
+                </label>
+              </div>
+              <p class="form-section-footer">{{ t("settings.layoutHint") }}</p>
+            </section>
+
+            <section class="form-section">
+              <h4 class="form-section-title">{{ t("settings.sessionTabs") }}</h4>
+              <div class="form-list">
+                <div class="form-row form-row-split">
+                  <span class="form-row-label">{{ t("settings.sessionOverflowButton") }}</span>
+                  <USelect
+                    v-model="sessionOverflowButton"
+                    class="settings-select"
+                    variant="soft"
+                    size="sm"
+                    :items="sessionOverflowItems"
+                  />
+                </div>
+              </div>
+              <p class="form-section-footer">{{ t("settings.sessionOverflowHint") }}</p>
+            </section>
+
             <section class="form-section">
               <h4 class="form-section-title">{{ t("settings.data") }}</h4>
               <div class="form-list">

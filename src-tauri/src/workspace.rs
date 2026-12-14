@@ -82,6 +82,8 @@ pub async fn load_workspace(app: AppHandle) -> Result<Option<WorkspaceSnapshot>,
         return Ok(None);
     }
 
+    // 启动时顺手清一次：换过壁纸 / 删过连接之后留下的旧图，不该一直躺在用户目录里
+    prune_orphan_backgrounds(&workspace);
     load_workspace_from_dir(&workspace).map(Some)
 }
 
@@ -304,6 +306,7 @@ pub async fn change_workspace_dir(
 
     ensure_workspace(&workspace)?;
     write_app_state(&app, &workspace)?;
+    prune_orphan_backgrounds(&workspace);
     load_workspace_from_dir(&workspace)
 }
 
@@ -432,6 +435,7 @@ fn finish_profile_change(
     profiles_file: &mut ProfilesFile,
 ) -> Result<WorkspaceSnapshot, AppError> {
     write_profiles_file(workspace, profiles_file)?;
+    prune_orphan_backgrounds(workspace);
     let mut snapshot = load_workspace_from_dir(workspace)?;
     // 配置已落盘，清理失败通过快照中保留的引用提示并重试，不误报成保存失败。
     if cleanup_unused_credentials(workspace, profiles_file).is_ok() {
@@ -689,6 +693,11 @@ pub async fn save_settings(
 ) -> Result<WorkspaceSettings, AppError> {
     let _guard = lock_workspace();
     let workspace = expected_workspace_dir(&app, &workspace_dir)?;
+    // 只有动到背景图的补丁才需要清孤儿：光标、字号这类设置一秒能改好几次，
+    // 没必要每次都去读一遍 profiles.json、列一遍 backgrounds/ 目录
+    let touches_backgrounds = patch
+        .keys()
+        .any(|field| field == "terminalBackground" || field == "appWallpaper");
     // 只合并调用方改动的顶层字段，null 保留为显式清除背景，未传字段沿用最新存档。
     let mut value = serde_json::to_value(read_settings_file(&workspace)?).map_err(io_error)?;
     let fields = value
@@ -702,6 +711,10 @@ pub async fn save_settings(
     }
     let settings: WorkspaceSettings = serde_json::from_value(value).map_err(invalid_settings)?;
     write_settings_file(&workspace, &settings)?;
+    // 换壁纸 / 清背景就是在这里生效的：写完之后旧的图就没有任何记录了
+    if touches_backgrounds {
+        prune_orphan_backgrounds(&workspace);
+    }
     Ok(settings)
 }
 
@@ -728,6 +741,7 @@ pub async fn set_profile_background(
     profile.terminal_background = terminal_background;
     profile.updated_at = now_stamp();
     write_profiles_file(&workspace, &profiles_file)?;
+    prune_orphan_backgrounds(&workspace);
     load_workspace_from_dir(&workspace)
 }
 
@@ -896,6 +910,47 @@ fn ensure_workspace(workspace: &Path) -> Result<(), AppError> {
     read_settings_file(workspace)?;
 
     Ok(())
+}
+
+/// 背景图是复制进 `<workspace>/backgrounds/` 的，文件名记在 settings.json（全局终端背景、
+/// 应用壁纸的深浅两档）和 profiles.json（每个连接可以覆盖成自己的一张）里。
+/// 用户在界面里换图、清掉背景、删掉带背景的连接之后，旧文件就没有任何记录再引用它——
+/// 以前这些文件会一直堆在用户目录里，这里按「现在还引用着哪些文件名」把孤儿删掉。
+///
+/// 只在引用关系可能变化的几处调用（启动 / 换工作区 / 保存设置 / 连接资料变化），
+/// 不放进每次快照读取里，免得每个命令都去列一遍目录。
+fn prune_orphan_backgrounds(workspace: &Path) {
+    // 读失败就整轮跳过：这时算出来的「没有引用」可能是误判，宁可先留着文件
+    let Ok(settings) = read_settings_file(workspace) else {
+        return;
+    };
+    let Ok(profiles_file) = read_profiles_file(workspace) else {
+        return;
+    };
+
+    let mut referenced: HashSet<String> = HashSet::new();
+    if let Some(background) = settings.terminal_background {
+        referenced.insert(background.file);
+    }
+    if let Some(wallpaper) = settings.app_wallpaper {
+        referenced.extend([wallpaper.light, wallpaper.dark].into_iter().flatten());
+    }
+    // 只算还没删除的连接：软删除的墓碑不会被恢复，它的背景图也该跟着走
+    for profile in profiles_file
+        .profiles
+        .iter()
+        .filter(|profile| profile.deleted_at.is_none())
+    {
+        if let Some(background) = profile.terminal_background.as_ref() {
+            referenced.insert(background.file.clone());
+        }
+    }
+    referenced.retain(|file| !file.trim().is_empty());
+
+    let (removed, freed) = crate::background::prune_orphans(workspace, &referenced);
+    if removed > 0 {
+        println!("[Xin SSH] 清理了 {removed} 张未使用的背景图（{freed} 字节）");
+    }
 }
 
 fn workspace_files_exist(workspace: &Path) -> bool {

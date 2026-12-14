@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import { useEditorStore } from "../../stores/editorStore";
 import { useFileOperationStore } from "../../stores/fileOperationStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useSettingsStore } from "../../stores/settingsStore";
 import { useTransferStore } from "../../stores/transferStore";
 import { useTunnelStore } from "../../stores/tunnelStore";
 import { useUiStore } from "../../stores/uiStore";
@@ -14,6 +15,7 @@ const { t } = useI18n();
 const editorStore = useEditorStore();
 const fileOperationStore = useFileOperationStore();
 const sessionStore = useSessionStore();
+const settingsStore = useSettingsStore();
 const transferStore = useTransferStore();
 const tunnelStore = useTunnelStore();
 const uiStore = useUiStore();
@@ -32,8 +34,11 @@ const operationCount = computed(() => fileOperationStore.activeCount);
 const tunnelCount = computed(() => Object.values(tunnelStore.runtime).filter(
   (tunnel) => ["running", "starting", "stopping"].includes(tunnel.status),
 ).length);
+// 「关闭窗口前确认」只管「还有会话连着」这一种情况：未保存的文件、正在跑的传输 / 删除 / 隧道
+// 都会丢东西，那些永远要问一次，不受这个开关影响
 const needsConfirmation = computed(() => hasUnsavedFile.value || editorStore.isSaving
-  || sessionCount.value || transferCount.value || tunnelCount.value || operationCount.value);
+  || transferCount.value || tunnelCount.value || operationCount.value
+  || (settingsStore.confirmCloseWindow && sessionCount.value));
 
 onMounted(async () => {
   if (!appWindow) return;

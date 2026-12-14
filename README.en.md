@@ -52,7 +52,7 @@ Yes, the icon is a cat-eared girl. No, this does not affect her ability to conne
 - Ctrl / ⌘ + click a path in the terminal: files open in the editor at that exact line, folders open in the file panel
 - Click a port the server prints (say, `listening on :8080`) and it's forwarded to your machine and opened in your browser
 - Drag a file onto the terminal and its path lands on the command line. Drag one from your desktop and it's uploaded to the terminal's current directory first
-- **Suggestions**: matching commands from your history appear in grey as you type. Press → to accept
+- **Suggestions**: matching commands from your history appear in grey as you type. Press → / End (or Tab, if you turn it on) to accept, with sources, minimum length and case sensitivity all configurable
 - **Command marks**: prompts are coloured, commands that run longer than 3 seconds show their duration on the right, and Ctrl + ↑ / ↓ jumps between commands
 - **Snippets**: save the commands you use all the time and send them with one click
 - **Production guard**: mark a connection as production, and `rm -rf`, `drop database` or a multi-line paste ask for confirmation before Enter goes through
@@ -78,8 +78,23 @@ Yes, the icon is a cat-eared girl. No, this does not affect her ability to conne
 - An iOS-style liquid glass interface, in light and dark
 - Light and dark wallpapers built in, or use your own. The glass transparency is adjustable
 - Terminal themes: our own Ink & Rose (dark) and Ink & Rose Day (light), plus Catppuccin, Tokyo Night, Rosé Pine, Gruvbox Material, Nord, Vesper, Dracula and Poimandres
-- Seven monospace fonts, with WebGL terminal rendering
+- Seven monospace fonts, with WebGL terminal rendering by default and a DOM renderer for VMs and remote sessions
 - English / 中文
+
+### Settings
+
+The settings window has six groups on the left. Everything applies immediately and saves itself:
+
+- **Appearance**: light / dark, glass tint, app wallpaper (one image per mode, with visibility and blur)
+- **Terminal**: cursor shape, blinking, unfocused style, line height, letter spacing, content padding, minimum contrast, scrollback, tab width, copy on select, bold-as-bright, right-click behaviour (menu / copy-paste / select word), bell (off / flash / sound), wheel speed, smooth scrolling, renderer
+- **Completion**: suggestions on or off, minimum characters, accept with Tab, ignore case, sources (this connection / other connections / snippets), and local command history
+- **Editor**: follow the terminal font or pick your own, size, tab width, word wrap, autocomplete, line numbers, active line highlight, bracket matching, auto-close brackets, show whitespace
+- **Connection**: SSH keepalive interval and host monitor refresh interval
+- **General**: language, home list layout, panel visibility, hidden files, file panel following the terminal directory, confirm before closing, how the "All sessions" button behaves, config directory
+
+Terminal colours, font, size and background stay in the terminal toolbar's Appearance panel so you can see them while you tweak them.
+
+Replaced wallpapers and terminal backgrounds are cleaned up automatically: images live in `backgrounds/` inside the config directory, and once nothing refers to one any more (after switching images, clearing a background or deleting a connection) it is removed on the next launch or the next background change.
 
 ## Screenshots
 

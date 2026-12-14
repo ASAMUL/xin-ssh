@@ -7,6 +7,7 @@ bower_components/
 dist/
 build/
 out/
+release/
 .parcel-cache/
 
 # Environment files

@@ -48,10 +48,6 @@
   box-shadow: var(--lg-droplet-rose-shadow);
 }
 
-.settings-select {
-  min-width: 132px;
-}
-
 /* 目录路径写在卡片下面，长路径折行而不是被截断，也要能选中复制 */
 .workspace-path {
   overflow-wrap: anywhere;

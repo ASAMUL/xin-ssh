@@ -111,6 +111,120 @@ pub struct WorkspaceSettings {
     // 只恢复连接引用和界面位置；密码、OTP、sessionId 与终端输出永不进入配置。
     #[serde(default)]
     pub session_restore: SessionRestoreState,
+
+    // —— 终端光标 ——
+    // 光标形状：block（方块）| underline（下划线）| bar（竖线）
+    #[serde(default = "default_cursor_style")]
+    pub cursor_style: String,
+    #[serde(default = "default_true")]
+    pub cursor_blink: bool,
+    // 终端失焦时的光标：outline | block | underline | bar | none
+    #[serde(default = "default_cursor_inactive_style")]
+    pub cursor_inactive_style: String,
+
+    // —— 终端排版 ——
+    // 行高倍率 1.0~2.0，1.0 是 xterm 的紧凑行距
+    #[serde(default = "default_terminal_line_height")]
+    pub terminal_line_height: f64,
+    // 字间距（px），负值收紧，正值放宽
+    #[serde(default)]
+    pub terminal_letter_spacing: i32,
+    // 回滚缓冲区行数：越大能往回翻得越远，占的内存也越多
+    #[serde(default = "default_terminal_scrollback")]
+    pub terminal_scrollback: u32,
+    // 制表位宽度（列）：终端里按下 Tab 时展示的宽度，不影响服务器上的 tabstop
+    #[serde(default = "default_terminal_tab_stop_width")]
+    pub terminal_tab_stop_width: u32,
+
+    // —— 终端行为 ——
+    // 平滑滚动时长（毫秒），0 = 直接跳
+    #[serde(default)]
+    pub terminal_smooth_scroll: u32,
+    // 响铃：off | visual（画面闪一下）| sound（短提示音）
+    #[serde(default = "default_terminal_bell")]
+    pub terminal_bell: String,
+    // 渲染方式：auto（优先 WebGL，失败回退 DOM）| webgl | dom
+    #[serde(default = "default_terminal_renderer")]
+    pub terminal_renderer: String,
+    // 选中文字即复制到剪贴板
+    #[serde(default)]
+    pub copy_on_select: bool,
+    // 终端里点右键：menu（弹出菜单）| copyPaste（有选中就复制，没选中就粘贴）| selectWord（选中光标下的词）
+    #[serde(default = "default_right_click_behavior")]
+    pub right_click_behavior: String,
+
+    // —— 命令联想 / 自动补全 ——
+    // 输入满几个字符才开始给提示
+    #[serde(default = "default_suggest_min_chars")]
+    pub suggest_min_chars: u32,
+    // 匹配时忽略大小写
+    #[serde(default)]
+    pub suggest_ignore_case: bool,
+    // Tab 也能采纳灰字（默认只有 → 和 End）
+    #[serde(default)]
+    pub suggest_accept_tab: bool,
+    // 把命令片段当作联想来源
+    #[serde(default = "default_true")]
+    pub suggest_from_snippets: bool,
+    // 用别的连接上敲过的命令兜底
+    #[serde(default = "default_true")]
+    pub suggest_from_global: bool,
+    // 记录本机命令历史（关掉后不再写入，已有记录仍在）
+    #[serde(default = "default_true")]
+    pub command_history_enabled: bool,
+
+    // —— 远程文件编辑器 ——
+    // 编辑器字体跟随终端；关掉后单独用下面两项
+    #[serde(default = "default_true")]
+    pub editor_follow_terminal_font: bool,
+    // 空字符串 = 跟随终端字体
+    #[serde(default)]
+    pub editor_font_family: String,
+    // 0 = 跟随终端字号
+    #[serde(default)]
+    pub editor_font_size: u16,
+    #[serde(default = "default_editor_tab_size")]
+    pub editor_tab_size: u16,
+    #[serde(default = "default_true")]
+    pub editor_word_wrap: bool,
+    #[serde(default = "default_true")]
+    pub editor_autocomplete: bool,
+    #[serde(default = "default_true")]
+    pub editor_line_numbers: bool,
+    #[serde(default = "default_true")]
+    pub editor_highlight_active_line: bool,
+    #[serde(default = "default_true")]
+    pub editor_bracket_matching: bool,
+
+    // —— 窗口 ——
+    // 关闭窗口前确认（有正在连接的会话时）
+    #[serde(default = "default_true")]
+    pub confirm_close_window: bool,
+
+    // 顶栏胶囊右端那个「全部会话」按钮：auto（标签放不下且不止一个会话时才出现）
+    // | always（一直显示）| never（不显示，只有标签）
+    #[serde(default = "default_session_overflow_button")]
+    pub session_overflow_button: String,
+
+    // 终端内容四周留白（px）：0 贴边，32 很宽松
+    #[serde(default = "default_terminal_padding")]
+    pub terminal_padding: u16,
+    // 加粗文字是否用 bright 色（xterm 的 drawBoldTextInBrightColors）
+    #[serde(default = "default_true")]
+    pub terminal_bold_as_bright: bool,
+    // 最小对比度：0 = 跟随主题（浅色 3、深色 1），1~7 由用户指定
+    #[serde(default)]
+    pub terminal_minimum_contrast: f64,
+    // 滚轮速度：slow | normal | fast
+    #[serde(default = "default_terminal_scroll_speed")]
+    pub terminal_scroll_speed: String,
+
+    // 编辑器：输入左括号时自动补右括号
+    #[serde(default = "default_true")]
+    pub editor_close_brackets: bool,
+    // 编辑器：把空格、制表符画成小点
+    #[serde(default)]
+    pub editor_highlight_whitespace: bool,
 }
 
 // 新装、settings.json 缺字段、以及文件损坏回退，都落到这一份默认值上
@@ -142,6 +256,41 @@ impl Default for WorkspaceSettings {
             glass_style: None,
             app_wallpaper: None,
             session_restore: SessionRestoreState::default(),
+            cursor_style: default_cursor_style(),
+            cursor_blink: true,
+            cursor_inactive_style: default_cursor_inactive_style(),
+            terminal_line_height: default_terminal_line_height(),
+            terminal_letter_spacing: 0,
+            terminal_scrollback: default_terminal_scrollback(),
+            terminal_tab_stop_width: default_terminal_tab_stop_width(),
+            terminal_smooth_scroll: 0,
+            terminal_bell: default_terminal_bell(),
+            terminal_renderer: default_terminal_renderer(),
+            copy_on_select: false,
+            right_click_behavior: default_right_click_behavior(),
+            suggest_min_chars: default_suggest_min_chars(),
+            suggest_ignore_case: false,
+            suggest_accept_tab: false,
+            suggest_from_snippets: true,
+            suggest_from_global: true,
+            command_history_enabled: true,
+            editor_follow_terminal_font: true,
+            editor_font_family: String::new(),
+            editor_font_size: 0,
+            editor_tab_size: default_editor_tab_size(),
+            editor_word_wrap: true,
+            editor_autocomplete: true,
+            editor_line_numbers: true,
+            editor_highlight_active_line: true,
+            editor_bracket_matching: true,
+            confirm_close_window: true,
+            session_overflow_button: default_session_overflow_button(),
+            terminal_padding: default_terminal_padding(),
+            terminal_bold_as_bright: true,
+            terminal_minimum_contrast: 0.0,
+            terminal_scroll_speed: default_terminal_scroll_speed(),
+            editor_close_brackets: true,
+            editor_highlight_whitespace: false,
         }
     }
 }
@@ -299,6 +448,59 @@ pub fn default_home_view_mode() -> String {
 
 pub fn default_ssh_keepalive_seconds() -> u64 {
     30
+}
+
+// 光标与终端排版 / 行为：默认值对齐 xterm 自己的默认值，升级后界面不该突然变样
+pub fn default_cursor_style() -> String {
+    "block".to_string()
+}
+
+pub fn default_cursor_inactive_style() -> String {
+    "outline".to_string()
+}
+
+pub fn default_terminal_line_height() -> f64 {
+    1.18
+}
+
+pub fn default_terminal_scrollback() -> u32 {
+    8000
+}
+
+pub fn default_terminal_tab_stop_width() -> u32 {
+    8
+}
+
+pub fn default_terminal_bell() -> String {
+    "off".to_string()
+}
+
+pub fn default_terminal_renderer() -> String {
+    "auto".to_string()
+}
+
+pub fn default_right_click_behavior() -> String {
+    "menu".to_string()
+}
+
+pub fn default_suggest_min_chars() -> u32 {
+    1
+}
+
+pub fn default_editor_tab_size() -> u16 {
+    4
+}
+
+pub fn default_session_overflow_button() -> String {
+    "auto".to_string()
+}
+
+pub fn default_terminal_padding() -> u16 {
+    16
+}
+
+pub fn default_terminal_scroll_speed() -> String {
+    "normal".to_string()
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]

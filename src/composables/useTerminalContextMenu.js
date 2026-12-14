@@ -2,11 +2,13 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { EDITABLE_TARGETS } from "../utils/nativeContextMenu";
+import { useSettingsStore } from "../stores/settingsStore";
 
 // 终端画面的右键菜单。activeTerminal 是当前会话的 TerminalViewport；
 // 查找、片段、清空由工作区传进来，和工具栏走同一个入口
 export function useTerminalContextMenu(activeTerminal, actions) {
   const { t } = useI18n();
+  const settingsStore = useSettingsStore();
   // xterm 的选区不是响应式的，只能在菜单打开时读一次
   const snapshot = ref({ hasSelection: false, canPaste: false });
 
@@ -61,7 +63,25 @@ export function useTerminalContextMenu(activeTerminal, actions) {
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(".xterm")) {
       const terminal = activeTerminal.value;
-      if (!terminal || terminal.capturesRightClick(event)) event.preventDefault();
+      // 程序自己接管了鼠标（vim、tmux 的鼠标模式）时保持原样：这次右键属于远端程序
+      if (!terminal || terminal.capturesRightClick(event)) {
+        event.preventDefault();
+        return;
+      }
+      // 设置里把右键改成「复制粘贴」或「选中单词」：不弹菜单，直接做那件事。
+      // 选中单词由 xterm 在 mousedown 里完成，这里只需要别让菜单盖上去（所以连冒泡一起停掉）
+      const behavior = settingsStore.rightClickBehavior;
+      if (behavior === "copyPaste") {
+        event.preventDefault();
+        event.stopPropagation();
+        copyOrPaste();
+        return;
+      }
+      if (behavior === "selectWord") {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       return;
     }
     if (target?.closest(EDITABLE_TARGETS)) event.stopPropagation();
@@ -83,6 +103,19 @@ export function useTerminalContextMenu(activeTerminal, actions) {
     } catch (error) {
       console.warn("[Xin SSH] clipboard has no text to paste", error);
     }
+  }
+
+  // 右键「复制粘贴」：这一档的语义是「选中了就复制，没选中就粘贴」。
+  // 选区不是响应式的，只能在这一刻读；复制沿用 Ctrl+C 那条路（复制完清选区，
+  // 顺便当作「已经复制了」的反馈），断开连接时不再往终端里粘东西
+  function copyOrPaste() {
+    const terminal = activeTerminal.value;
+    if (!terminal) return;
+    if (terminal.hasSelection()) {
+      terminal.copySelection();
+      return;
+    }
+    if (terminal.canSendData) paste();
   }
 
   // Reka 关菜单时会把焦点还给右键前的元素。查找框这时已经拿到焦点，不能被抢回去；

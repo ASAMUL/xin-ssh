@@ -16,7 +16,9 @@
 .terminal-xterm :deep(.xterm) {
   width: 100%;
   height: 100%;
-  padding: 14px 16px 20px;
+  /* 上下留白比左右紧一点：底部略多，光标停在最后一行时不贴边。
+     16px（默认值）时正好是原来的 14 / 16 / 20，设置里调大调小按同一比例走 */
+  padding: calc(var(--term-pad, 16px) * 0.875) var(--term-pad, 16px) calc(var(--term-pad, 16px) * 1.25);
 }
 
 /* xterm 6 的旧 viewport 仅用于 overview ruler，不能遮挡透明背景。 */
@@ -132,4 +134,26 @@
   font-weight: 650;
   text-align: center;
   pointer-events: none;
+}
+
+/* 终端响铃（设置里选「画面闪烁」）：整块画面压一下再亮回来，像真实终端闪了一下。
+   用 ::after 覆盖层而不是改背景，避免和通透明材质、背景图叠加时闪成一片白。 */
+.terminal-viewport.bell-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgb(var(--xin-accent-rgb) / 0.16);
+  pointer-events: none;
+  animation: terminal-bell-flash 180ms ease-out;
+}
+
+@keyframes terminal-bell-flash {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
 }

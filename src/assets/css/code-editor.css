@@ -45,7 +45,8 @@
 .code-editor-host {
   flex: 1;
   min-height: 0;
-  font-size: 13px;
+  /* 字号来自设置（RemoteFileEditor 写在 --xin-editor-font-size 上），没传时用 13px 兜底 */
+  font-size: var(--xin-editor-font-size, 13px);
   background: var(--xin-editor-bg);
 }
 

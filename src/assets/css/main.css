@@ -4,6 +4,7 @@
 @import "./splitpanes.css";
 @import "./modal-forms.css";
 @import "./form-list.css";
+@import "./settings-options.css";
 @import "./nav-window.css";
 @import "./quick-connect.css";
 /* 玻璃材质在 Vuerre 包里；应用自己那层（令牌接线、樱色水滴等）紧跟在后面，同优先级的规则才压得过包的默认值 */

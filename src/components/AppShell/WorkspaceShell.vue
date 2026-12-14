@@ -1,13 +1,9 @@
 <script setup>
-import { computed } from "vue";
+import { computed, defineAsyncComponent } from "vue";
 import { Pane, Splitpanes } from "splitpanes";
-import ConnectionForm from "../ConnectionManager/ConnectionForm.vue";
 import ContainerLogWindow from "../ContainerLogs/ContainerLogWindow.vue";
-import RemoteFileEditor from "../FileEditor/RemoteFileEditor.vue";
-import SettingsPanel from "../Settings/SettingsPanel.vue";
 import TerminalGuardDialog from "../Terminal/TerminalGuardDialog.vue";
 import TerminalWorkspace from "../Terminal/TerminalWorkspace.vue";
-import TunnelPanel from "../Tunnels/TunnelPanel.vue";
 import HomeDashboard from "../Home/HomeDashboard.vue";
 import HostMonitorSidebar from "./HostMonitorSidebar.vue";
 import WorkspaceStatusBar from "./WorkspaceStatusBar.vue";
@@ -15,6 +11,13 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useUiStore } from "../../stores/uiStore";
 import { isLocalSession } from "../../utils/sessionKind";
+
+// 这几个都是「点了才开」的弹窗，挂在 v-if 后面：拆成异步组件以后，启动时既不用下载也不用解析它们
+// （主包因此小了一截，首屏只留首页、终端和监控）。弹窗自己的进场动画不受影响，只是第一次打开
+// 会多一次本地 chunk 读取，通常十几毫秒。
+const ConnectionForm = defineAsyncComponent(() => import("../ConnectionManager/ConnectionForm.vue"));
+const SettingsPanel = defineAsyncComponent(() => import("../Settings/SettingsPanel.vue"));
+const TunnelPanel = defineAsyncComponent(() => import("../Tunnels/TunnelPanel.vue"));
 
 const sessionStore = useSessionStore();
 const settingsStore = useSettingsStore();
