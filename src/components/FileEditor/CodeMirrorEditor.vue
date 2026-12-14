@@ -14,7 +14,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { Compartment, EditorState } from "@codemirror/state";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, selectAll, undo } from "@codemirror/commands";
 import {
   HighlightStyle,
   LanguageDescription,
@@ -41,6 +41,7 @@ import {
 } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import EditorSearchPanel from "./EditorSearchPanel.vue";
+import { registerEditable } from "../../utils/editableTarget";
 import { editorLanguages } from "../../utils/editorLanguages";
 import { resolveEditorTabWidth } from "../../config/preferenceOptions";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -172,6 +173,7 @@ onMounted(() => {
     state: createEditorState(props.content),
   });
   editorView.value = view;
+  registerEditable(view.contentDOM, createEditableCommands(view));
   view.focus();
   revealInitialPosition();
   emitCursorPosition(view.state);
@@ -366,6 +368,29 @@ function applyEditorOptions() {
       completionCompartment.reconfigure(completionExtensions()),
     ],
   });
+}
+
+// 给右键菜单用：撤销历史和选区都在 CodeMirror 自己手里，浏览器的 execCommand 碰不到
+function createEditableCommands(editor) {
+  return {
+    read: () => ({
+      canEdit: !editor.state.readOnly,
+      hasSelection: editor.state.selection.ranges.some((range) => !range.empty),
+      hasText: editor.state.doc.length > 0,
+      canCopy: true,
+    }),
+    focus: () => editor.focus(),
+    undo: () => undo(editor),
+    redo: () => redo(editor),
+    selectAll: () => selectAll(editor),
+    selectedText: () => editor.state.selection.ranges
+      .map((range) => editor.state.sliceDoc(range.from, range.to))
+      .join(editor.state.lineBreak),
+    insert: (text) => editor.dispatch(editor.state.replaceSelection(text), {
+      scrollIntoView: true,
+      userEvent: text ? "input.paste" : "delete.cut",
+    }),
+  };
 }
 
 // 行列超出文档时收到最后一行、行尾：文件可能在报错之后被改短了
