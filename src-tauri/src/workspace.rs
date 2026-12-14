@@ -15,7 +15,7 @@ use crate::models::{
     ProfilesFile, Snippet, SnippetsFile, SshConfigEntry, TerminalBackground, TunnelConfig,
     TunnelsFile, WorkspaceSettings, WorkspaceSnapshot,
 };
-use crate::util::{now_stamp, path_to_string};
+use crate::util::{now_millis, now_stamp, path_to_string};
 
 const APP_STATE_FILE: &str = "app-state.json";
 const PROFILES_FILE: &str = "profiles.json";
@@ -306,7 +306,6 @@ pub async fn change_workspace_dir(
 
     ensure_workspace(&workspace)?;
     write_app_state(&app, &workspace)?;
-    prune_orphan_backgrounds(&workspace);
     load_workspace_from_dir(&workspace)
 }
 
@@ -435,7 +434,6 @@ fn finish_profile_change(
     profiles_file: &mut ProfilesFile,
 ) -> Result<WorkspaceSnapshot, AppError> {
     write_profiles_file(workspace, profiles_file)?;
-    prune_orphan_backgrounds(workspace);
     let mut snapshot = load_workspace_from_dir(workspace)?;
     // 配置已落盘，清理失败通过快照中保留的引用提示并重试，不误报成保存失败。
     if cleanup_unused_credentials(workspace, profiles_file).is_ok() {
@@ -693,11 +691,6 @@ pub async fn save_settings(
 ) -> Result<WorkspaceSettings, AppError> {
     let _guard = lock_workspace();
     let workspace = expected_workspace_dir(&app, &workspace_dir)?;
-    // 只有动到背景图的补丁才需要清孤儿：光标、字号这类设置一秒能改好几次，
-    // 没必要每次都去读一遍 profiles.json、列一遍 backgrounds/ 目录
-    let touches_backgrounds = patch
-        .keys()
-        .any(|field| field == "terminalBackground" || field == "appWallpaper");
     // 只合并调用方改动的顶层字段，null 保留为显式清除背景，未传字段沿用最新存档。
     let mut value = serde_json::to_value(read_settings_file(&workspace)?).map_err(io_error)?;
     let fields = value
@@ -711,10 +704,6 @@ pub async fn save_settings(
     }
     let settings: WorkspaceSettings = serde_json::from_value(value).map_err(invalid_settings)?;
     write_settings_file(&workspace, &settings)?;
-    // 换壁纸 / 清背景就是在这里生效的：写完之后旧的图就没有任何记录了
-    if touches_backgrounds {
-        prune_orphan_backgrounds(&workspace);
-    }
     Ok(settings)
 }
 
@@ -741,7 +730,6 @@ pub async fn set_profile_background(
     profile.terminal_background = terminal_background;
     profile.updated_at = now_stamp();
     write_profiles_file(&workspace, &profiles_file)?;
-    prune_orphan_backgrounds(&workspace);
     load_workspace_from_dir(&workspace)
 }
 
@@ -912,21 +900,24 @@ fn ensure_workspace(workspace: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
-/// 背景图是复制进 `<workspace>/backgrounds/` 的，文件名记在 settings.json（全局终端背景、
-/// 应用壁纸的深浅两档）和 profiles.json（每个连接可以覆盖成自己的一张）里。
-/// 用户在界面里换图、清掉背景、删掉带背景的连接之后，旧文件就没有任何记录再引用它——
-/// 以前这些文件会一直堆在用户目录里，这里按「现在还引用着哪些文件名」把孤儿删掉。
+/// 启动时清掉早就没人用的背景图。现在还在用的文件名记在 settings.json（全局终端背景、应用壁纸的
+/// 深浅两档）和 profiles.json（每个连接可以覆盖成自己的一张）里，其余的才可能是孤儿。
 ///
-/// 只在引用关系可能变化的几处调用（启动 / 换工作区 / 保存设置 / 连接资料变化），
-/// 不放进每次快照读取里，免得每个命令都去列一遍目录。
+/// 拿不准就整轮跳过，宁可多留几张图：
+/// - 配置读不出来时不能用会自动恢复的 `read_settings_file`——它会悄悄换成一份默认值，
+///   看起来就是「一张图都没在用」，会把用户的壁纸全删掉；
+/// - 目录里留着损坏配置的副本时，说明设置刚被重置过，用户找回那份配置后还要用到里面的图。
 fn prune_orphan_backgrounds(workspace: &Path) {
-    // 读失败就整轮跳过：这时算出来的「没有引用」可能是误判，宁可先留着文件
-    let Ok(settings) = read_settings_file(workspace) else {
+    if has_corrupt_backup(workspace) {
+        return;
+    }
+    let Ok(mut settings) = read_json_file::<WorkspaceSettings>(&workspace.join(SETTINGS_FILE)) else {
         return;
     };
-    let Ok(profiles_file) = read_profiles_file(workspace) else {
+    let Ok(profiles_file) = read_json_file::<ProfilesFile>(&workspace.join(PROFILES_FILE)) else {
         return;
     };
+    settings.migrate_legacy_fields();
 
     let mut referenced: HashSet<String> = HashSet::new();
     if let Some(background) = settings.terminal_background {
@@ -936,21 +927,33 @@ fn prune_orphan_backgrounds(workspace: &Path) {
         referenced.extend([wallpaper.light, wallpaper.dark].into_iter().flatten());
     }
     // 只算还没删除的连接：软删除的墓碑不会被恢复，它的背景图也该跟着走
-    for profile in profiles_file
-        .profiles
-        .iter()
-        .filter(|profile| profile.deleted_at.is_none())
-    {
-        if let Some(background) = profile.terminal_background.as_ref() {
-            referenced.insert(background.file.clone());
-        }
-    }
-    referenced.retain(|file| !file.trim().is_empty());
+    referenced.extend(
+        profiles_file
+            .profiles
+            .into_iter()
+            .filter(|profile| profile.deleted_at.is_none())
+            .filter_map(|profile| profile.terminal_background)
+            .map(|background| background.file),
+    );
 
-    let (removed, freed) = crate::background::prune_orphans(workspace, &referenced);
+    let (removed, freed) = crate::background::prune_orphans(workspace, &referenced, now_millis());
     if removed > 0 {
-        println!("[Xin SSH] 清理了 {removed} 张未使用的背景图（{freed} 字节）");
+        println!("[xin-ssh] removed {removed} unused background image(s), {freed} bytes");
     }
+}
+
+/// 有没有 `backup_corrupt_file` 留下的副本。读不了目录时按「有」处理
+fn has_corrupt_backup(workspace: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(workspace) else {
+        return true;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        [SETTINGS_FILE, PROFILES_FILE]
+            .iter()
+            .any(|file| name.starts_with(&format!("{file}.corrupt-")))
+    })
 }
 
 fn workspace_files_exist(workspace: &Path) -> bool {
@@ -1138,7 +1141,58 @@ fn default_group_id() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_ssh_config;
+    use super::*;
+
+    const OLD_LIGHT: &str = "1700000000000-light.png";
+    const OLD_ORPHAN: &str = "1700000000001-orphan.png";
+
+    fn workspace_with_images(settings: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let backgrounds = dir.path().join("backgrounds");
+        fs::create_dir_all(&backgrounds).unwrap();
+        for name in [OLD_LIGHT, OLD_ORPHAN] {
+            fs::write(backgrounds.join(name), b"data").unwrap();
+        }
+        fs::write(dir.path().join(SETTINGS_FILE), settings).unwrap();
+        fs::write(dir.path().join(PROFILES_FILE), "{}").unwrap();
+        dir
+    }
+
+    fn image_exists(dir: &tempfile::TempDir, name: &str) -> bool {
+        dir.path().join("backgrounds").join(name).exists()
+    }
+
+    #[test]
+    fn startup_cleanup_keeps_wallpapers_in_use() {
+        let dir = workspace_with_images(&format!(r#"{{"appWallpaper":{{"light":"{OLD_LIGHT}"}}}}"#));
+        prune_orphan_backgrounds(dir.path());
+        assert!(image_exists(&dir, OLD_LIGHT));
+        assert!(!image_exists(&dir, OLD_ORPHAN));
+    }
+
+    // 设置文件写坏一半：当次启动、以及恢复成默认值之后的每次启动，都不能把壁纸当成没人用
+    #[test]
+    fn damaged_settings_never_cost_the_user_their_images() {
+        let dir = workspace_with_images(&format!(r#"{{"appWallpaper":{{"light":"{OLD_LIGHT}"#));
+        prune_orphan_backgrounds(dir.path());
+        assert!(image_exists(&dir, OLD_LIGHT) && image_exists(&dir, OLD_ORPHAN));
+
+        load_workspace_from_dir(dir.path()).unwrap();
+        assert!(has_corrupt_backup(dir.path()));
+        prune_orphan_backgrounds(dir.path());
+        assert!(image_exists(&dir, OLD_LIGHT) && image_exists(&dir, OLD_ORPHAN));
+    }
+
+    // 早先的设置里没有的字段（比如这一版新加的几十项）要落到默认值，不能让整份文件被当成损坏
+    #[test]
+    fn settings_from_older_versions_still_load() {
+        let settings: WorkspaceSettings = serde_json::from_str(r#"{"commandSuggestions":false}"#).unwrap();
+        assert!(!settings.command_suggestions);
+        assert_eq!(settings.editor_indent_size, 2);
+        assert_eq!(settings.editor_font_size, 13);
+        assert!(!settings.editor_word_wrap);
+        assert_eq!(settings.terminal_scrollback, 8000);
+    }
 
     #[test]
     fn marks_hosts_behind_a_jump_host() {
